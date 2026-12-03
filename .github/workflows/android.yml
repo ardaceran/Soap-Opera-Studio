@@ -59,7 +59,8 @@ jobs:
             defs="--dart-define=SUPABASE_URL=$SB_URL --dart-define=SUPABASE_KEY=$SB_KEY"
             echo "Building against $SB_URL"
           fi
-          flutter build apk --release $defs
+          # Phone processors only (arm, arm64): about half the size of the full APK.
+          flutter build apk --release --target-platform android-arm,android-arm64 $defs
           cp build/app/outputs/flutter-apk/app-release.apk SoapOperaStudio.apk
           ls -lh SoapOperaStudio.apk
       - uses: actions/upload-artifact@v4
