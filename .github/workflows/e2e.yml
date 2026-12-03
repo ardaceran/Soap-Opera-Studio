@@ -47,10 +47,7 @@ jobs:
       # (the prebuilt static builds lack drawtext). Skipping man-db keeps apt fast.
       - name: Install FFmpeg and the caption font
         timeout-minutes: 8
-        run: |
-          sudo rm -f /var/lib/man-db/auto-update
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-dejavu-core
+        run: bash tools/install_ffmpeg.sh
       - name: Run the worker
         working-directory: worker
         env:
