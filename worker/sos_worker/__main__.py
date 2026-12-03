@@ -63,6 +63,38 @@ def requeue_stale(db, cfg) -> None:
         log(f"requeued {n} job(s) left running by a stopped worker")
 
 
+def backfill_posters(db) -> int:
+    """Episodes made before posters existed get one: a frame from their video.
+    Free (FFmpeg only); errors are logged and never stop the worker."""
+    import subprocess
+    import tempfile
+    from pathlib import Path
+    from . import http
+    made = 0
+    for ep in db.episodes_with_video():
+        poster = ep["video_path"].rsplit(".", 1)[0] + ".jpg"
+        try:
+            http.download(db.public_url("episodes", poster), timeout=30)
+            continue                      # already has one
+        except http.HttpError:
+            pass
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                mp4 = Path(d) / "ep.mp4"
+                mp4.write_bytes(http.download(db.public_url("episodes", ep["video_path"]),
+                                              timeout=180))
+                # 2.5 s skips the title card; that is the first scene.
+                subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", "4", "-i",
+                                str(mp4), "-frames:v", "1", "-q:v", "3", "poster.jpg"],
+                               cwd=d, check=True, capture_output=True)
+                db.upload("episodes", poster, (Path(d) / "poster.jpg").read_bytes(),
+                          "image/jpeg")
+                made += 1
+        except Exception as e:  # noqa: BLE001 - a poster is never worth stopping for
+            log(f"poster for episode {ep['id']} skipped: {e}")
+    return made
+
+
 def status() -> None:
     counts = Db(Config.from_env()).job_counts()
     print("jobs:", ", ".join(f"{k} {v}" for k, v in sorted(counts.items())) or "none")
@@ -91,6 +123,13 @@ def main() -> None:
         + f" · video {cfg.video_height}p"
         + (f" · first {cfg.max_scenes} scenes only" if cfg.max_scenes else "")
         + f" · votes last {cfg.poll_minutes or cfg.poll_hours * 60} min")
+
+    try:
+        n = backfill_posters(db)
+        if n:
+            log(f"made posters for {n} older episode(s)")
+    except Exception as e:  # noqa: BLE001
+        log(f"poster check skipped: {e}")
 
     signal.signal(signal.SIGTERM, _stop_on_sigterm)
     last_poll_check = 0.0

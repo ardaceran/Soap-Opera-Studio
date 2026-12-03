@@ -218,6 +218,12 @@ class Db:
         rows = self._get(f"/episodes?series_id=eq.{series_id}&number=eq.{number}&select=id")
         return bool(rows)
 
+    def episodes_with_video(self) -> list:
+        return self._get("/episodes?video_path=not.is.null&select=id,video_path") or []
+
+    def public_url(self, bucket: str, path: str) -> str:
+        return f"{self.storage}/object/public/{bucket}/{path}"
+
     # ------------------------------------------------------------------ storage
     def upload(self, bucket: str, path: str, data: bytes, content_type: str) -> str:
         """Upload (or overwrite) a file in Supabase Storage; returns its path."""
