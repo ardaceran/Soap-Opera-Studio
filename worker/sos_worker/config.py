@@ -61,6 +61,11 @@ class Config:
     # Cost at the paid rate, for the cost report; within the free allowance you pay nothing.
     cloudflare_usd_per_image: float = 0.001   # ~85 neurons x $0.011 / 1,000 neurons
     cloudflare_usd_per_char: float = 0.000015  # Aura: $0.015 per 1,000 characters
+    # Key scenes as real moving video (fal.ai, needs FAL_KEY). 0 = stills only.
+    motion_scenes: int = 3
+    motion_model: str = "creatify/boreal"
+    motion_usd_per_sec: float = 0.01   # Boreal 720p: $0.01 per second (fal.ai)
+    motion_resolution: str = "720p"
     video_height: int = 1920           # 960 for cheap test runs
     max_scenes: int = 0                # 0 = all; e.g. 3 for short test runs
     # Vote length in minutes; overrides POLL_HOURS when set (e.g. 3 for a live demo).
@@ -114,6 +119,10 @@ class Config:
             cloudflare_voice_model=_str("CLOUDFLARE_VOICE_MODEL", "@cf/deepgram/aura-1"),
             cloudflare_usd_per_image=_float("CLOUDFLARE_USD_PER_IMAGE", 0.001),
             cloudflare_usd_per_char=_float("CLOUDFLARE_USD_PER_CHAR", 0.000015),
+            motion_scenes=_int("MOTION_SCENES", 3),
+            motion_model=_str("MOTION_MODEL", "creatify/boreal"),
+            motion_usd_per_sec=_float("MOTION_USD_PER_SEC", 0.01),
+            motion_resolution=_str("MOTION_RESOLUTION", "720p"),
             video_height=_int("VIDEO_HEIGHT", 1920),
             max_scenes=_int("MEDIA_MAX_SCENES", 0),
             poll_minutes=_int("POLL_MINUTES", 0),

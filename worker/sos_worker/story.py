@@ -8,6 +8,7 @@ SYSTEM = (
 )
 
 MIN_SCENES, MAX_SCENES = 8, 20
+MAX_KEY_SCENES = 3   # scenes that become real moving video
 
 # Shot types the writer picks from; the picture prompt turns each into framing words.
 SHOTS = ["establishing", "wide", "medium", "close-up", "over-the-shoulder",
@@ -112,10 +113,13 @@ Rules:
 - Narrator scenes show the place, the weather or an object (establishing, wide,
   detail or silhouette shots), not a character's face.{set_rule}
 - End with a cliffhanger and give 3 short options for what happens next (viewers vote on them).
+- Mark 2 or 3 key scenes with "key": true: the big reveal, the strongest emotion and the
+  final cliffhanger. Prefer scenes where a character speaks in a close-up or medium shot.
+  These become real moving video; all other scenes are stills.
 
 Return JSON:
 {{"title": "...", "summary": "2 sentences for the series bible",
-  "scenes": [{{"speaker": "...", "line": "...", "shot": "...", "set": "...", "visual": "..."}}],
+  "scenes": [{{"speaker": "...", "line": "...", "shot": "...", "set": "...", "visual": "...", "key": false}}],
   "poll_options": ["...", "...", "..."]}}"""
 
 
@@ -147,6 +151,7 @@ def validate_episode(ep: dict, character_names: list, set_names=None) -> dict:
     allowed = {n.lower(): n for n in character_names}
     allowed["narrator"] = "Narrator"
     scenes = []
+    keys = 0
     for s in ep.get("scenes") or []:
         line = " ".join(str(s.get("line", "")).split())[:MAX_LINE]
         if not line:
@@ -159,10 +164,13 @@ def validate_episode(ep: dict, character_names: list, set_names=None) -> dict:
         # The set travels at the end of the visual text ("... [set: Kitchen]").
         name = sets.get(" ".join(str(s.get("set", "")).split()).lower())
         tag = f" [set: {name}]" if name else ""
+        # Key scenes (become moving video) are marked inside the visual text too.
+        key = " [key]" if s.get("key") is True and keys < MAX_KEY_SCENES else ""
+        keys += bool(key)
         scenes.append({
             "dialogue": f"{speaker}: {line}",
             # The shot travels inside the visual text ("Close-up: ..."): no schema change.
-            "visual": f"{shot.capitalize()}: {visual}{tag}",
+            "visual": f"{shot.capitalize()}: {visual}{key}{tag}",
         })
     if len(scenes) < MIN_SCENES:
         raise StoryError(f"only {len(scenes)} usable scenes (need {MIN_SCENES})")

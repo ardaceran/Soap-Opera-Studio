@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from .config import Config
 from .db import Db
 from .llm import TransientLLMError, make_llm
-from .media import make_media
+from .media import make_media, make_motion
 from .pipeline import Pipeline
 
 
@@ -77,13 +77,17 @@ def main() -> None:
     db = Db(cfg)
     llm = make_llm(cfg)
     images, voice = make_media(cfg)
+    motion = make_motion(cfg)
     pipe = Pipeline(db, llm, cfg.poll_hours, images, voice,
                     cfg.video_height, cfg.max_scenes,
-                    (cfg.claude_usd_in, cfg.claude_usd_out), cfg.poll_minutes)
+                    (cfg.claude_usd_in, cfg.claude_usd_out), cfg.poll_minutes,
+                    motion, cfg.motion_scenes, log)
     log(f"worker started · text model: {llm.name}"
         + (f" ({cfg.gemini_model})" if llm.name == "gemini" else "")
         + (f" ({cfg.claude_model})" if llm.name == "claude" else "")
         + f" · images: {images.name} · voice: {voice.name}"
+        + (f" · motion: {cfg.motion_model}, {cfg.motion_scenes} key scenes" if motion
+           else " · motion: off (stills only)")
         + f" · video {cfg.video_height}p"
         + (f" · first {cfg.max_scenes} scenes only" if cfg.max_scenes else "")
         + f" · votes last {cfg.poll_minutes or cfg.poll_hours * 60} min")

@@ -9,6 +9,8 @@
   (10,000 neurons/day). FLUX.2 [klein] 4B draws portraits and scenes; for scenes the
   speaker's portrait goes in as a reference image so the face stays the same.
   Deepgram Aura reads the lines, one of 12 voices per character.
+- FalMotion: fal.ai (Creatify Boreal). The 2-3 key scenes of an episode become short
+  moving clips made from our own still and voice track (lips follow the line).
 - FakeImages / FakeVoice: no key, no network. Placeholder cards and quiet
   audio made with FFmpeg, so the whole pipeline can be tested for free.
 
@@ -50,6 +52,16 @@ CAPTION_SPACE = "keep the bottom third of the frame calm and darker"
 
 
 SET_TAG = re.compile(r"\s*\[set:\s*([^\]]+)\]\s*$", re.I)
+
+
+KEY_TAG = re.compile(r"\s*\[key\]", re.I)
+
+
+def split_key(visual: str):
+    """'Close-up: Elif gasps [key] [set: Hall]' -> ('Close-up: Elif gasps [set: Hall]', True).
+    Key scenes (the reveal, the strongest emotion, the cliffhanger) become real video."""
+    text = visual or ""
+    return KEY_TAG.sub("", text).strip(), bool(KEY_TAG.search(text))
 
 
 def split_set(visual: str):
@@ -236,6 +248,89 @@ class FalImages:
             "enable_safety_checker": True,
         })
         return img, self.usd_per_ref
+
+
+# ---------------------------------------------------------------- fal.ai motion
+class FalMotion:
+    """Turns a key scene's still + its spoken line into a short moving clip.
+
+    Default model: Creatify Boreal on fal.ai ($0.01 per second at 720p). It animates
+    our own scene image (so faces and the set stay the same) and keeps our own voice
+    track (audio_url), moving the lips to it. Runs through fal's queue: submit, poll,
+    download.
+    """
+    name = "fal-motion"
+    QUEUE = "https://queue.fal.run/"
+
+    def __init__(self, key, model="creatify/boreal", usd_per_sec=0.01,
+                 resolution="720p", wait_secs=480, poll_secs=5):
+        self.headers = {"Authorization": "Key " + key}
+        self.model = model
+        self.usd_per_sec = usd_per_sec
+        self.resolution = resolution
+        self.wait_secs = wait_secs
+        self.poll_secs = poll_secs
+
+    @staticmethod
+    def prompt(visual: str, speaker: str, line: str) -> str:
+        shot, text = split_shot(split_set(visual)[0])
+        who = (f"{speaker} says the line with natural lip movement, small head and hand "
+               f"movements, real emotion in the eyes."
+               if speaker and speaker != "Narrator" else
+               "Gentle natural motion in the scene: light, fabric, hair, background life.")
+        speech = (f'{speaker}: "{line}"' if speaker and speaker != "Narrator"
+                  else f'Narrator (voice-over): "{line}"')
+        return (f"[VISUAL]\n{(shot or 'medium').capitalize()} shot. {text}\n{who} "
+                f"Slow cinematic camera push-in. Keep every face, outfit and the background "
+                f"exactly as in the image. No new people.\n\n"
+                f"[SPEECH]\n{speech}\n\n[SOUNDS]\nQuiet room tone.\n\n[TEXT]\nNone.")
+
+    def animate(self, image: bytes, audio: bytes, visual: str, speaker: str, line: str,
+                secs: float, sleep=None):
+        """-> (mp4 bytes, cost). Raises MediaError when the clip cannot be made."""
+        import time
+        sleep = sleep or time.sleep
+        dur = max(2, min(20, int(secs + 0.999)))
+        body = {
+            "prompt": self.prompt(visual, speaker, line),
+            "image_url": "data:image/jpeg;base64," + base64.b64encode(image).decode(),
+            "audio_url": "data:audio/mpeg;base64," + base64.b64encode(audio).decode(),
+            "negative_prompt": "text, captions, subtitles, watermark, extra people, "
+                               "changing face, distorted hands, flicker",
+            "resolution": self.resolution,
+            "aspect_ratio": "9:16",
+            "duration": dur,
+        }
+        try:
+            job = http.request("POST", self.QUEUE + self.model, self.headers, body, timeout=120)
+            status_url, result_url = job["status_url"], job["response_url"]
+            waited = 0
+            while True:
+                st = http.request("GET", status_url, self.headers, timeout=60) or {}
+                state = st.get("status")
+                if state == "COMPLETED":
+                    break
+                if state not in ("IN_QUEUE", "IN_PROGRESS"):
+                    raise MediaError(f"fal.ai {self.model}: status {st}")
+                if waited >= self.wait_secs:
+                    raise MediaError(f"fal.ai {self.model}: no clip after {waited} s")
+                sleep(self.poll_secs)
+                waited += self.poll_secs
+            res = http.request("GET", result_url, self.headers, timeout=60)
+            clip = http.download(res["video"]["url"], timeout=180)
+        except http.HttpError as e:
+            raise MediaError(f"fal.ai {self.model} failed: {e}") from None
+        except (KeyError, TypeError) as e:
+            raise MediaError(f"fal.ai {self.model} returned no video ({e})") from None
+        return clip, dur * self.usd_per_sec
+
+
+def make_motion(cfg):
+    """FalMotion when motion is on and FAL_KEY is set, else None (stills only)."""
+    if cfg.motion_scenes <= 0 or not cfg.fal_key:
+        return None
+    return FalMotion(cfg.fal_key, cfg.motion_model, cfg.motion_usd_per_sec,
+                     cfg.motion_resolution)
 
 
 # ---------------------------------------------------------------- ElevenLabs

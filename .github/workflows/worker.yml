@@ -4,7 +4,8 @@
 # Keys come from the repository's GitHub Secrets (Settings -> Secrets and variables ->
 # Actions). They are never shown in the logs. Needed: SUPABASE_URL, SUPABASE_SECRET_KEY.
 # Optional: GEMINI_API_KEY or ANTHROPIC_API_KEY (text), CLOUDFLARE_ACCOUNT_ID +
-# CLOUDFLARE_API_TOKEN (free images and voice), FAL_KEY, ELEVENLABS_API_KEY (paid).
+# CLOUDFLARE_API_TOKEN (free images and voice), FAL_KEY (moving key scenes; with
+# images=auto also the pictures), ELEVENLABS_API_KEY (paid).
 # Without them the worker uses free sample text, placeholder images and quiet audio.
 name: Run worker
 
@@ -22,6 +23,14 @@ on:
       poll_minutes:
         description: "How long each vote stays open (minutes). Empty = 24 hours"
         default: ""
+      images:
+        description: "Pictures and voices: cloudflare (free daily allowance), auto (fal.ai if FAL_KEY is set) or fake"
+        type: choice
+        options: [cloudflare, auto, fake]
+        default: cloudflare
+      motion_scenes:
+        description: "Key scenes per episode as real moving video (fal.ai Boreal, needs FAL_KEY, ~$0.01/s). 0 = stills only"
+        default: "3"
 
 concurrency: worker   # never two workers at once
 
@@ -54,6 +63,8 @@ jobs:
           VIDEO_HEIGHT: ${{ inputs.quality == 'full' && '1920' || '960' }}
           MEDIA_MAX_SCENES: ${{ inputs.quality == 'full' && '0' || '3' }}
           POLL_MINUTES: ${{ inputs.poll_minutes }}
+          MEDIA_PROVIDER: ${{ inputs.images }}
+          MOTION_SCENES: ${{ inputs.motion_scenes }}
         run: |
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SECRET_KEY" ]; then
             echo "::error::Add SUPABASE_URL and SUPABASE_SECRET_KEY in Settings -> Secrets and variables -> Actions"

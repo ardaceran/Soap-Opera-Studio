@@ -17,7 +17,7 @@ from . import http, media, story, video
 class Pipeline:
     def __init__(self, db, llm, poll_hours: int, images=None, voice=None,
                  video_height: int = 1920, max_scenes: int = 0, prices=(3.0, 15.0),
-                 poll_minutes: int = 0):
+                 poll_minutes: int = 0, motion=None, motion_scenes: int = 3, log=None):
         self.db = db
         self.llm = llm
         self.poll_hours = poll_hours
@@ -28,6 +28,9 @@ class Pipeline:
         self.prices = prices  # Claude USD per million tokens (input, output)
         # How long a vote stays open once the episode video is ready.
         self.poll_window = timedelta(minutes=poll_minutes or poll_hours * 60)
+        self.motion = motion              # FalMotion or None (stills only)
+        self.motion_scenes = motion_scenes
+        self.log = log or (lambda msg: None)
         self.last = {}
 
     def run(self, job: dict) -> None:
@@ -132,6 +135,7 @@ class Pipeline:
                 self.db.update_character(c["id"], {"ref_image_paths": [path]})
 
         scenes = ep["scenes"][: self.max_scenes] if self.max_scenes else ep["scenes"]
+        keys = key_scenes(scenes, self.motion_scenes) if self.motion else set()
         set_pics = {}  # set name -> reference picture bytes (keeps backgrounds the same)
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
@@ -139,7 +143,7 @@ class Pipeline:
             for s in scenes:
                 speaker, line = split_dialogue(s.get("dialogue") or "")
                 c = chars.get(speaker)
-                visual = s.get("visual_prompt") or ""
+                visual = media.split_key(s.get("visual_prompt") or "")[0]
                 ref = (self._portrait_ref(c, portraits)
                        if c and media.use_portrait(visual, speaker, series)
                        else None)
@@ -155,7 +159,7 @@ class Pipeline:
                     if people:
                         extra["people"] = people
                 try:
-                    img, usd = self.images.scene(s.get("visual_prompt") or line, speaker,
+                    img, usd = self.images.scene(visual or line, speaker,
                                                  series, ref, **extra)
                 except media.ContentFlagged:
                     # One refused picture must not sink the whole episode.
@@ -172,8 +176,20 @@ class Pipeline:
                     "audio_path": self.db.upload("scene-media", f"{sid}/{eid}/{n}.mp3",
                                                  mp3, "audio/mpeg"),
                 })
-                parts.append({"image": f"img{n}.jpg", "audio": f"aud{n}.mp3",
-                              "speaker": speaker, "line": line})
+                part = {"image": f"img{n}.jpg", "audio": f"aud{n}.mp3",
+                        "speaker": speaker, "line": line}
+                if s["id"] in keys:
+                    try:
+                        secs = video.duration(work / part["audio"]) + video.PAD
+                        clip, usd = self.motion.animate(img, mp3, visual, speaker, line, secs)
+                        cost += usd
+                        (work / f"clip{n}.mp4").write_bytes(clip)
+                        part["clip"] = f"clip{n}.mp4"
+                        self.log(f"scene {s['idx']}: moving clip ({usd:.2f} USD)")
+                    except (media.MediaError, video.VideoError) as e:
+                        # A failed clip must not sink the episode: the still is used.
+                        self.log(f"scene {s['idx']}: no moving clip, still used ({e})")
+                parts.append(part)
 
             mp4 = video.assemble(work, parts, ep.get("title") or "", ep["number"],
                                  ep.get("poll_options") or [], self.video_height)
@@ -259,6 +275,26 @@ def _now():
 
 def _iso(t) -> str:
     return t.isoformat().replace("+00:00", "Z")
+
+
+def key_scenes(scenes: list, limit: int) -> set:
+    """Ids of the scenes that become moving video: those the script marked [key];
+    if none is marked (older scripts), the last scene (the cliffhanger) and the
+    last close-ups where someone speaks."""
+    if limit <= 0 or not scenes:
+        return set()
+    marked = [s["id"] for s in scenes if media.split_key(s.get("visual_prompt") or "")[1]]
+    if marked:
+        return set(marked[:limit])
+    picks = [scenes[-1]["id"]]
+    for s in reversed(scenes[:-1]):
+        if len(picks) >= limit:
+            break
+        shot = media.split_shot(s.get("visual_prompt") or "")[0]
+        speaker = split_dialogue(s.get("dialogue") or "")[0]
+        if shot == "close-up" and speaker != "Narrator":
+            picks.append(s["id"])
+    return set(picks)
 
 
 def split_dialogue(dialogue: str):
