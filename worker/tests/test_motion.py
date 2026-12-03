@@ -63,7 +63,7 @@ class FalMotionTest(unittest.TestCase):
                 return {"status": "IN_PROGRESS"} if len(calls) < 3 else {"status": "COMPLETED"}
             return {"video": {"url": "https://cdn/clip.mp4"}}
 
-        m = media.FalMotion("k")
+        m = media.FalMotion("k", "creatify/boreal", 0.01)
         with mock.patch.object(http, "request", side_effect=fake_request), \
                 mock.patch.object(http, "download", return_value=b"MP4") as dl:
             clip, usd = m.animate(b"JPG", b"MP3", "Close-up: Emily gasps [set: Hall]",
@@ -105,7 +105,7 @@ class FalMotionTest(unittest.TestCase):
             return {"video": {"url": "https://cdn/clip.mp4"}}
 
         logs = []
-        m = media.FalMotion("k", log=logs.append)
+        m = media.FalMotion("k", "creatify/boreal", 0.01, log=logs.append)
         with mock.patch.object(http, "request", side_effect=fake_request), \
                 mock.patch.object(http, "download", return_value=b"MP4"):
             clip, usd = m.animate(b"J", b"A", "Close-up: Emily", "Emily", "Hi.", 2.5,
@@ -119,6 +119,21 @@ class FalMotionTest(unittest.TestCase):
         self.assertEqual(sum("creatify" in u for _, u in calls), 2)
         self.assertIn("https://fal.run/creatify/boreal", [u for _, u in calls])
         self.assertTrue(any("no model creatify/boreal" in x for x in logs))
+
+    def test_dropped_connection_never_escapes(self):
+        import urllib.error
+
+        def fake_request(method, url, headers, body=None, timeout=120):
+            raise urllib.error.URLError(ConnectionResetError(104, "Connection reset by peer"))
+
+        m = media.FalMotion("k")
+        with mock.patch.object(http, "request", side_effect=fake_request):
+            with self.assertRaises(media.MediaError):   # the pipeline then uses the still
+                m.animate(b"J", b"A", "Close-up: Emily", "Emily", "Hi.", 2, sleep=lambda s: None)
+
+    def test_kling_avatar_is_the_default(self):
+        m = media.FalMotion("k")
+        self.assertEqual(m.models[0], "fal-ai/kling-video/ai-avatar/v2/standard")
 
     def test_off_without_key_or_scenes(self):
         cfg = mock.Mock(fal_key="", motion_scenes=3)

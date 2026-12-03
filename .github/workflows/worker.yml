@@ -29,7 +29,7 @@ on:
         options: [cloudflare, auto, fake]
         default: cloudflare
       motion_scenes:
-        description: "Key scenes per episode as real moving video (fal.ai Boreal, needs FAL_KEY, ~$0.01/s). 0 = stills only"
+        description: "Key scenes per episode as real moving video (fal.ai Kling AI Avatar, needs FAL_KEY, ~$0.06/s). 0 = stills only"
         default: "3"
       task:
         description: "work = make episodes; motion-check = one short moving test clip only (a few cents)"

@@ -63,8 +63,8 @@ class Config:
     cloudflare_usd_per_char: float = 0.000015  # Aura: $0.015 per 1,000 characters
     # Key scenes as real moving video (fal.ai, needs FAL_KEY). 0 = stills only.
     motion_scenes: int = 3
-    motion_model: str = "creatify/boreal"
-    motion_usd_per_sec: float = 0.01   # Boreal 720p: $0.01 per second (fal.ai)
+    motion_model: str = "fal-ai/kling-video/ai-avatar/v2/standard"
+    motion_usd_per_sec: float = 0.0562  # Kling AI Avatar v2 standard on fal.ai
     motion_resolution: str = "720p"
     video_height: int = 1920           # 960 for cheap test runs
     max_scenes: int = 0                # 0 = all; e.g. 3 for short test runs
@@ -120,8 +120,8 @@ class Config:
             cloudflare_usd_per_image=_float("CLOUDFLARE_USD_PER_IMAGE", 0.001),
             cloudflare_usd_per_char=_float("CLOUDFLARE_USD_PER_CHAR", 0.000015),
             motion_scenes=_int("MOTION_SCENES", 3),
-            motion_model=_str("MOTION_MODEL", "creatify/boreal"),
-            motion_usd_per_sec=_float("MOTION_USD_PER_SEC", 0.01),
+            motion_model=_str("MOTION_MODEL", "fal-ai/kling-video/ai-avatar/v2/standard"),
+            motion_usd_per_sec=_float("MOTION_USD_PER_SEC", 0.0562),
             motion_resolution=_str("MOTION_RESOLUTION", "720p"),
             video_height=_int("VIDEO_HEIGHT", 1920),
             max_scenes=_int("MEDIA_MAX_SCENES", 0),
