@@ -222,7 +222,7 @@ class _CreateSeriesScreenState extends State<CreateSeriesScreen> {
                 Expanded(
                   child: Text(
                     'Reference images are generated for the characters and you approve them. Real people\'s faces are not used.',
-                    style: TextStyle(color: Colors.white70, fontSize: 12),
+                    style: TextStyle(color: kSage, fontSize: 12),
                   ),
                 ),
               ],

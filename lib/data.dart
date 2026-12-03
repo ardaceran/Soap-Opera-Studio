@@ -21,6 +21,9 @@ class Episode {
   final String title;
   final String summary;
   final EpisodeStatus status;
+
+  /// Opening still saved next to the video (episodes/<series>/<episode>.jpg).
+  String? get posterUrl => videoUrl?.replaceFirst(RegExp(r'\.mp4(\?.*)?$'), '.jpg');
 }
 
 class PollOption {
@@ -104,4 +107,12 @@ class Series {
   final List<Color> colors;
   final List<Character> characters;
   final List<Episode> episodes;
+
+  /// Poster of the newest episode that has a video.
+  String? get posterUrl {
+    for (final e in episodes.reversed) {
+      if (e.posterUrl != null) return e.posterUrl;
+    }
+    return null;
+  }
 }

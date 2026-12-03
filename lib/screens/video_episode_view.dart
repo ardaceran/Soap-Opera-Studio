@@ -99,7 +99,7 @@ class _VideoEpisodeViewState extends State<VideoEpisodeView> {
                         child: Text(
                           'Could not play the episode:\n$_error',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.white70),
+                          style: const TextStyle(color: kSage),
                         ),
                       ),
                     )
@@ -117,7 +117,7 @@ class _VideoEpisodeViewState extends State<VideoEpisodeView> {
                         allowScrubbing: true,
                         colors: const VideoProgressColors(
                           playedColor: Colors.white,
-                          bufferedColor: Colors.white38,
+                          bufferedColor: kSageDim,
                           backgroundColor: Colors.white12,
                         ),
                       ),
@@ -132,7 +132,7 @@ class _VideoEpisodeViewState extends State<VideoEpisodeView> {
                         Text(
                           widget.label,
                           style: const TextStyle(
-                              fontSize: 12, color: Colors.white70),
+                              fontSize: 12, color: kSage),
                         ),
                       ],
                     ),
@@ -159,7 +159,7 @@ class _VideoEpisodeViewState extends State<VideoEpisodeView> {
                   if (ready && !_video.value.isPlaying && _error == null)
                     const Center(
                       child: Icon(Icons.play_arrow,
-                          size: 80, color: Colors.white70),
+                          size: 80, color: kSage),
                     ),
                 ],
               ),

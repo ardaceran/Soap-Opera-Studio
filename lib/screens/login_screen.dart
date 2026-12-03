@@ -64,52 +64,78 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Widget _step(String n, String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          SizedBox(width: 30, child: Text(n, style: display(24, color: kBlush))),
+          Expanded(
+            child: Text(text,
+                style: const TextStyle(color: kIvory, fontSize: 15.5, height: 1.35)),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final canSubmit = !_busy && (!_signup || _consent);
     return Scaffold(
       body: SafeArea(
         child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(28, 36, 28, 28),
               children: [
-                const Icon(Icons.movie_filter_rounded, size: 64, color: kGold),
-                const SizedBox(height: 12),
-                Text(
-                  'Soap Opera Studio',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context)
-                      .textTheme
-                      .headlineMedium
-                      ?.copyWith(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
+                Text('Soap\nOpera\nStudio', style: display(64)),
+                const SizedBox(height: 18),
                 const Text(
-                  'Write your own series with AI.\nLet viewers pick the next episode.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white70),
+                  'Short vertical drama series, written and filmed by AI. '
+                  'The audience decides what happens next.',
+                  style: TextStyle(color: kSage, fontSize: 16, height: 1.45),
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 26),
+                _step('1', 'Pick a genre, a place and two to four characters.'),
+                _step('2', 'AI writes the season and films each episode, with a voice for every character.'),
+                _step('3', 'Every episode ends on a cliffhanger. Viewers vote on the next one.'),
+                const SizedBox(height: 26),
+                FilledButton(
+                  onPressed: _busy ? null : _enter,
+                  child: const Text('Watch as a guest'),
+                ),
+                const SizedBox(height: 28),
+                Row(children: [
+                  const Expanded(child: Divider()),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Text(_signup ? 'Create an account' : 'Or sign in to make your own',
+                        style: const TextStyle(color: kSage, fontSize: 13)),
+                  ),
+                  const Expanded(child: Divider()),
+                ]),
+                const SizedBox(height: 18),
                 TextField(
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,
                   decoration: const InputDecoration(
                     labelText: 'Email',
                     prefixIcon: Icon(Icons.mail_outline),
-                    border: OutlineInputBorder(),
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 TextField(
                   controller: _pass,
                   obscureText: _hide,
                   decoration: InputDecoration(
                     labelText: 'Password (at least 6 characters)',
                     prefixIcon: const Icon(Icons.lock_outline),
-                    border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
+                      tooltip: _hide ? 'Show password' : 'Hide password',
                       icon: Icon(_hide ? Icons.visibility : Icons.visibility_off),
                       onPressed: () => setState(() => _hide = !_hide),
                     ),
@@ -123,38 +149,31 @@ class _LoginScreenState extends State<LoginScreen> {
                     contentPadding: EdgeInsets.zero,
                     title: const Text(
                       'I have read the privacy notice and consent to the processing of my data (KVKK).',
-                      style: TextStyle(fontSize: 13),
+                      style: TextStyle(fontSize: 13, color: kSage),
                     ),
                   ),
-                const SizedBox(height: 12),
-                FilledButton(
+                const SizedBox(height: 14),
+                OutlinedButton(
                   onPressed: canSubmit ? _submit : null,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: _busy
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2.5),
-                          )
-                        : Text(_signup ? 'Sign up' : 'Sign in'),
-                  ),
+                  child: _busy
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2.5),
+                        )
+                      : Text(_signup ? 'Create account' : 'Sign in'),
                 ),
                 TextButton(
                   onPressed: _busy ? null : () => setState(() => _signup = !_signup),
                   child: Text(_signup
-                      ? 'Already have an account? Sign in'
-                      : 'No account yet? Sign up'),
+                      ? 'I already have an account'
+                      : 'New here? Create an account'),
                 ),
-                TextButton(
-                  onPressed: _busy ? null : _enter,
-                  child: const Text('Browse as guest'),
-                ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 const Text(
-                  'You can delete your account at any time.',
+                  'You can delete your account and data at any time from Profile.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white54, fontSize: 12),
+                  style: TextStyle(color: kSageDim, fontSize: 12),
                 ),
               ],
             ),

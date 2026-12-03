@@ -168,7 +168,7 @@ class _VoteSheetState extends State<_VoteSheet> {
   Widget _countdown() {
     final closed = _closed;
     final urgent = !closed && _closesAt.difference(DateTime.now()).inSeconds < 60;
-    final color = closed ? kGrey : (urgent ? Colors.red.shade300 : kGold);
+    final color = closed ? kGrey : (urgent ? kAlert : kGold);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -186,7 +186,7 @@ class _VoteSheetState extends State<_VoteSheet> {
               closed
                   ? 'Voting closed · the winning option writes the next episode'
                   : 'Voting closes in',
-              style: TextStyle(color: closed ? Colors.white70 : Colors.white),
+              style: TextStyle(color: closed ? kSage : Colors.white),
             ),
           ),
           if (!closed)
@@ -245,7 +245,7 @@ class _VoteSheetState extends State<_VoteSheet> {
                     value: pct,
                     minHeight: 6,
                     backgroundColor: Colors.white12,
-                    color: picked ? kGold : Colors.white54,
+                    color: picked ? kGold : kSageDim,
                   ),
                 ),
               ],
@@ -291,7 +291,7 @@ class _VoteSheetState extends State<_VoteSheet> {
           const SizedBox(height: 4),
           const Text(
             'The winning option goes into the next episode\'s script.',
-            style: TextStyle(color: Colors.white70),
+            style: TextStyle(color: kSage),
           ),
           const SizedBox(height: 12),
           _countdown(),
@@ -302,13 +302,13 @@ class _VoteSheetState extends State<_VoteSheet> {
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: Text(_msg!,
-                  style: TextStyle(color: Colors.red.shade300, fontSize: 13)),
+                  style: TextStyle(color: kAlert, fontSize: 13)),
             ),
           Text(
             _picked != null
                 ? 'Your vote is saved. $_total votes in total · results update live.'
                 : 'Each user can vote once.',
-            style: const TextStyle(color: Colors.white54, fontSize: 12),
+            style: const TextStyle(color: kSageDim, fontSize: 12),
           ),
         ],
       ),

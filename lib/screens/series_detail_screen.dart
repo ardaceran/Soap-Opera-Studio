@@ -102,14 +102,13 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
     if (j == null) return const SizedBox.shrink();
     final failed = j.status == 'failed';
     final waiting = j.status == 'queued';
-    final color = failed ? Colors.red.shade300 : kGold;
+    final color = failed ? kAlert : kGold;
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      padding: const EdgeInsets.all(12),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: color.withAlpha(30),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withAlpha(120)),
+        color: color.withAlpha(28),
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Row(
         children: [
@@ -145,7 +144,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                           : 'This page updates by itself when it is ready.',
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  style: const TextStyle(color: kSage, fontSize: 12),
                 ),
               ],
             ),
@@ -212,36 +211,67 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
         slivers: [
           SliverAppBar(
             pinned: true,
-            expandedHeight: 180,
-            backgroundColor: series.colors.last,
-            flexibleSpace: FlexibleSpaceBar(
-              title: Text(series.title,
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
-              background: DecoratedBox(
+            expandedHeight: 380,
+            backgroundColor: kVelvetDeep,
+            flexibleSpace: LayoutBuilder(builder: (context, box) {
+              // Title shrinks into the bar as the poster scrolls away.
+              final t = ((box.maxHeight - kToolbarHeight) / (380 - kToolbarHeight))
+                  .clamp(0.0, 1.0);
+              final poster = series.posterUrl;
+              final fallback = DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: series.colors,
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+                    begin: Alignment.topRight,
+                    end: Alignment.bottomLeft,
                   ),
                 ),
-              ),
-            ),
+              );
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  Opacity(
+                    opacity: t,
+                    child: poster != null
+                        ? Image.network(poster,
+                            fit: BoxFit.cover,
+                            alignment: const Alignment(0, -0.3),
+                            errorBuilder: (_, __, ___) => fallback)
+                        : fallback,
+                  ),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: [0.0, 0.45, 1],
+                        colors: [Color(0x66082A26), Color(0x00082A26), kVelvet],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 20 + (1 - t) * 40,
+                    right: 20,
+                    bottom: 14 + t * 6,
+                    child: Text(series.title,
+                        maxLines: t > 0.5 ? 3 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: display(22 + t * 22)),
+                  ),
+                ],
+              );
+            }),
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${series.genre} · ${series.setting}',
-                      style: const TextStyle(color: Colors.white70)),
+                  Text('${series.genre} in ${series.setting}',
+                      style: const TextStyle(color: kSage, fontSize: 15)),
                   const SizedBox(height: 20),
-                  Text('Characters',
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleMedium
-                          ?.copyWith(fontWeight: FontWeight.bold)),
+                  Text('The cast', style: display(26)),
                   const SizedBox(height: 12),
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
@@ -259,7 +289,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                                         fontWeight: FontWeight.w600)),
                                 Text(c.role,
                                     style: const TextStyle(
-                                        color: Colors.white54, fontSize: 11)),
+                                        color: kSageDim, fontSize: 11)),
                               ],
                             ),
                           ),
@@ -269,22 +299,18 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                   const SizedBox(height: 10),
                   const Row(
                     children: [
-                      Icon(Icons.lock_outline, size: 14, color: kGold),
+                      Icon(Icons.face_retouching_natural, size: 15, color: kChampagne),
                       SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          'Character lock: faces are kept consistent with reference images.',
-                          style: TextStyle(color: Colors.white54, fontSize: 12),
+                          'Every character keeps one face and one voice for the whole season.',
+                          style: TextStyle(color: kSageDim, fontSize: 12),
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 24),
-                  Text('Season plan',
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleMedium
-                          ?.copyWith(fontWeight: FontWeight.bold)),
+                  Text('Episodes', style: display(26)),
                   const SizedBox(height: 8),
                 ],
               ),
@@ -301,7 +327,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                           ? 'The first episode is on its way.'
                           : 'No episodes yet. Tap "Add episode" to write the first one.')
                       : 'No episodes yet.',
-                  style: const TextStyle(color: Colors.white54),
+                  style: const TextStyle(color: kSageDim),
                 ),
               ),
             ),
@@ -309,28 +335,61 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
             delegate: SliverChildBuilderDelegate(
               (context, i) {
                 final e = series.episodes[i];
+                final making = _videoInProgress(e);
+                final open = e.status == EpisodeStatus.published ||
+                    e.status == EpisodeStatus.voting;
                 return Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                  child: Card(
-                    color: kCard,
-                    margin: EdgeInsets.zero,
-                    child: ListTile(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Material(
+                    color: kVelvetLift,
+                    borderRadius: BorderRadius.circular(20),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
                       onTap: () => _openEpisode(context, e),
-                      leading: CircleAvatar(
-                        backgroundColor: statusColor(e.status).withAlpha(50),
-                        child: Text('${e.number}',
-                            style: TextStyle(
-                                color: statusColor(e.status),
-                                fontWeight: FontWeight.bold)),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                              width: 44,
+                              child: Text('${e.number}',
+                                  style: display(40,
+                                      color: open ? kBlush : kSageDim)),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(e.title,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 16)),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    making ? 'The video is being made…' : e.summary,
+                                    maxLines: 3,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        color: kSage, fontSize: 13.5, height: 1.4),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  making
+                                      ? const Tag('Making video', kChampagne)
+                                      : Tag(statusLabel(e.status), statusColor(e.status)),
+                                ],
+                              ),
+                            ),
+                            if (open)
+                              const Padding(
+                                padding: EdgeInsets.only(left: 8, top: 6),
+                                child: Icon(Icons.play_circle_fill,
+                                    color: kBlush, size: 34),
+                              ),
+                          ],
+                        ),
                       ),
-                      title: Text(e.title,
-                          style: const TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: Text(_videoInProgress(e)
-                          ? 'Video in progress…'
-                          : e.summary),
-                      trailing: _videoInProgress(e)
-                          ? const Tag('Making video', kBlue)
-                          : Tag(statusLabel(e.status), statusColor(e.status)),
                     ),
                   ),
                 );

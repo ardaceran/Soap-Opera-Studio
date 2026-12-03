@@ -32,9 +32,9 @@ class _HomeShellState extends State<HomeShell> {
         onDestinationSelected: (i) => setState(() => _index = i),
         destinations: const [
           NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Series',
+            icon: Icon(Icons.live_tv_outlined),
+            selectedIcon: Icon(Icons.live_tv),
+            label: 'Watch',
           ),
           NavigationDestination(
             icon: Icon(Icons.add_circle_outline),
@@ -42,9 +42,9 @@ class _HomeShellState extends State<HomeShell> {
             label: 'Create',
           ),
           NavigationDestination(
-            icon: Icon(Icons.savings_outlined),
-            selectedIcon: Icon(Icons.savings),
-            label: 'Cost',
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long),
+            label: 'Costs',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),

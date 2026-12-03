@@ -178,7 +178,7 @@ class _EpisodePlayerScreenState extends State<EpisodePlayerScreen>
                   ? 'Could not load scenes:\n$_error'
                   : 'This episode has no scenes yet. They appear here once the episode is generated.',
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white70),
+              style: const TextStyle(color: kSage),
             ),
           ),
         ),
@@ -260,7 +260,7 @@ class _EpisodePlayerScreenState extends State<EpisodePlayerScreen>
                               Text(
                                 'AI-generated · ${widget.series.title} E${widget.episode.number}',
                                 style: const TextStyle(
-                                    fontSize: 12, color: Colors.white70),
+                                    fontSize: 12, color: kSage),
                               ),
                             ],
                           ),
@@ -319,7 +319,7 @@ class _EpisodePlayerScreenState extends State<EpisodePlayerScreen>
                         if (_paused)
                           const Center(
                             child: Icon(Icons.play_arrow,
-                                size: 80, color: Colors.white70),
+                                size: 80, color: kSage),
                           ),
                       ],
                     ),

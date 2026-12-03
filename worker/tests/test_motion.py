@@ -117,7 +117,10 @@ class Db:
     def set_episode_video(self, eid, p): self.video = p
     def set_poll_closes(self, eid, t): pass
     def signed_url(self, b, p, seconds=3600): return f"https://signed/{p}"
-    def upload(self, bucket, path, data, ctype): return path
+    def upload(self, bucket, path, data, ctype):
+        self.files = getattr(self, "files", {})
+        self.files[f"{bucket}/{path}"] = data
+        return path
 
 
 class ClipMotion:
@@ -145,6 +148,7 @@ class AssembleMotionTest(unittest.TestCase):
         self.assertEqual(motion.calls, ["Close-up: Emily"])   # only the [key] scene
         self.assertEqual(db.video, "s1/e1.mp4")
         self.assertGreaterEqual(pipe.last["cost"], 0.02)
+        self.assertIn("episodes/s1/e1.jpg", db.files)   # poster for the app
 
     def test_failed_clip_falls_back_to_the_still(self):
         db, motion = Db(), ClipMotion(fail=True)

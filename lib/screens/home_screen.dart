@@ -35,19 +35,50 @@ class HomeScreenState extends State<HomeScreen> {
         return Column(
           children: [
             for (final p in polls)
-              Card(
-                margin: const EdgeInsets.only(bottom: 12),
-                color: kGold.withAlpha(30),
-                child: ListTile(
-                  leading: const Icon(Icons.how_to_vote, color: kGold),
-                  title: Text(
-                    '${p.seriesTitle}: voting is open for episode ${p.episodeNumber + 1}',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: const Text('You decide the next episode'),
-                  trailing: FilledButton(
-                    onPressed: () => showVoteSheet(context, p),
-                    child: const Text('Vote'),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 18),
+                child: Material(
+                  color: kBlush,
+                  borderRadius: BorderRadius.circular(22),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => showVoteSheet(context, p),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 16, 14, 16),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('What happens next?',
+                                    style: display(24, color: kVelvetDeep)),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${p.seriesTitle} · you choose episode ${p.episodeNumber + 1}',
+                                  style: const TextStyle(
+                                      color: kVelvetDeep,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: kVelvetDeep,
+                              borderRadius: BorderRadius.circular(30),
+                            ),
+                            child: const Text('Vote',
+                                style: TextStyle(
+                                    color: kBlush, fontWeight: FontWeight.w800)),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -75,8 +106,8 @@ class HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Series',
-            style: TextStyle(fontWeight: FontWeight.bold)),
+        toolbarHeight: 72,
+        title: Text('Now showing', style: display(34)),
         actions: [
           IconButton(
             tooltip: 'Refresh',
@@ -133,16 +164,16 @@ class HomeScreenState extends State<HomeScreen> {
                 const Padding(
                   padding: EdgeInsets.only(top: 80),
                   child: Text(
-                    'No series yet.\nCreate your first one from the Create tab.',
+                    'Nothing on air yet.\nStart the first series from the Create tab.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white70),
+                    style: TextStyle(color: kSage),
                   ),
                 ),
               ],
             );
           }
           return ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(18, 6, 18, 18),
             children: [
               _pollBanner(),
               for (final s in list)

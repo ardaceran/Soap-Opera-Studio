@@ -57,7 +57,7 @@ class _CostPanelScreenState extends State<CostPanelScreen> {
                       ? 'No cost data yet.\nCosts appear here when your episodes are generated.'
                       : 'Sign in to see the cost of your own series.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white70),
+                  style: const TextStyle(color: kSage),
                 ),
               ),
             );
@@ -92,7 +92,7 @@ class _CostPanelScreenState extends State<CostPanelScreen> {
               const SizedBox(height: 8),
               const Text(
                 'Each episode cost is the sum of its generation jobs (Claude, images, video, voice).',
-                style: TextStyle(color: Colors.white54, fontSize: 12),
+                style: TextStyle(color: kSageDim, fontSize: 12),
               ),
             ],
           );
@@ -112,7 +112,7 @@ class _CostPanelScreenState extends State<CostPanelScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(label,
-                  style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                  style: const TextStyle(color: kSageDim, fontSize: 12)),
               const SizedBox(height: 4),
               Text(value,
                   style: const TextStyle(
