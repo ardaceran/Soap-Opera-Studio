@@ -31,6 +31,11 @@ on:
       motion_scenes:
         description: "Key scenes per episode as real moving video (fal.ai Boreal, needs FAL_KEY, ~$0.01/s). 0 = stills only"
         default: "3"
+      task:
+        description: "work = make episodes; motion-check = one short moving test clip only (a few cents)"
+        type: choice
+        options: [work, motion-check]
+        default: work
 
 concurrency: worker   # never two workers at once
 
@@ -69,6 +74,10 @@ jobs:
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SECRET_KEY" ]; then
             echo "::error::Add SUPABASE_URL and SUPABASE_SECRET_KEY in Settings -> Secrets and variables -> Actions"
             exit 1
+          fi
+          if [ "${{ inputs.task }}" = "motion-check" ]; then
+            python -m sos_worker --motion-check
+            exit $?
           fi
           m=${{ inputs.minutes }}; [ "$m" -gt 300 ] && m=300
           timeout $(( m * 60 )) python -m sos_worker || [ $? -eq 124 ]
