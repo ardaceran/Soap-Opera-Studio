@@ -253,17 +253,20 @@ class FalImages:
 # ---------------------------------------------------------------- fal.ai motion
 # fal.ai motion models we can use, best first. The price is per second of clip.
 MOTION_MODELS = {
-    # Creatify Boreal: animates the still and keeps our voice track, lips follow it.
-    "creatify/boreal": 0.01,
-    # Kling AI Avatar v2: photo + audio -> talking video (lip sync). Backup.
+    # Kling AI Avatar v2: photo + our voice track -> talking video, lips follow
+    # the line. Default: it works on our fal.ai account.
     "fal-ai/kling-video/ai-avatar/v2/standard": 0.0562,
+    # Creatify Boreal ($0.01/s) answered "Application not found" on our account;
+    # kept as an option (MOTION_MODEL=creatify/boreal).
+    "creatify/boreal": 0.01,
 }
+DEFAULT_MOTION_MODEL = "fal-ai/kling-video/ai-avatar/v2/standard"
 
 
 class FalMotion:
     """Turns a key scene's still + its spoken line into a short moving clip.
 
-    Tries the models in order (Creatify Boreal first, Kling AI Avatar as backup).
+    Tries the models in order (Kling AI Avatar first, Creatify Boreal as an option).
     A model that fal.ai does not know (HTTP 404) is skipped for the rest of the
     run. Each call goes through fal's queue (submit, poll, download); if the queue
     does not know the model, the direct endpoint is tried once.
@@ -272,7 +275,7 @@ class FalMotion:
     QUEUE = "https://queue.fal.run/"
     DIRECT = "https://fal.run/"
 
-    def __init__(self, key, model="creatify/boreal", usd_per_sec=0.01,
+    def __init__(self, key, model=DEFAULT_MOTION_MODEL, usd_per_sec=0.0562,
                  resolution="720p", wait_secs=480, poll_secs=5, fallbacks=None,
                  log=None):
         self.headers = {"Authorization": "Key " + key}
@@ -343,8 +346,11 @@ class FalMotion:
             if e.status != 404:
                 raise
         # The queue did not know the model: try the direct (blocking) endpoint once.
-        return http.request("POST", self.DIRECT + model, self.headers, body,
-                            timeout=self.wait_secs + 60)
+        try:
+            return http.request("POST", self.DIRECT + model, self.headers, body,
+                                timeout=self.wait_secs + 60)
+        except OSError as e:  # dropped connection: treat like "not found"
+            raise http.HttpError(404, f"direct endpoint dropped the connection ({e})")
 
     def animate(self, image: bytes, audio: bytes, visual: str, speaker: str, line: str,
                 secs: float, sleep=None):
@@ -367,8 +373,8 @@ class FalMotion:
                     self.dead.add(model)
                     self.log(f"fal.ai has no model {model}: {e}; trying the next one")
                 errors.append(f"{model}: {e}")
-            except (MediaError, KeyError, TypeError) as e:
-                errors.append(f"{model}: {e}")
+            except Exception as e:  # noqa: BLE001 - any failure: next model, then the still
+                errors.append(f"{model}: {type(e).__name__}: {e}")
         raise MediaError("fal.ai motion failed: " + " | ".join(errors or ["no model left"]))
 
 
