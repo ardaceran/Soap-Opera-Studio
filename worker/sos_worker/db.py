@@ -221,6 +221,11 @@ class Db:
     def episodes_with_video(self) -> list:
         return self._get("/episodes?video_path=not.is.null&select=id,video_path") or []
 
+    def portraits(self) -> list:
+        """Characters that already have a portrait (newest series first)."""
+        return self._get("/characters?ref_image_paths=not.is.null"
+                         "&select=name,ref_image_paths,voice_id&order=created_at.desc&limit=20") or []
+
     def public_url(self, bucket: str, path: str) -> str:
         return f"{self.storage}/object/public/{bucket}/{path}"
 
