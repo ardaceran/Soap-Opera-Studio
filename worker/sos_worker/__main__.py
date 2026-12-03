@@ -115,20 +115,23 @@ def motion_check() -> None:
     if not motion:
         log("motion check: no FAL_KEY or MOTION_SCENES=0, nothing to try")
         sys.exit(1)
-    eps = db.episodes_with_video()
-    if not eps:
-        log("motion check: no episode with a poster yet")
+    # A character portrait: one clear face, like the close-ups that become clips.
+    people = [c for c in db.portraits() if c.get("ref_image_paths")]
+    if not people:
+        log("motion check: no character portrait yet (make one episode first)")
         sys.exit(1)
-    poster = eps[0]["video_path"].rsplit(".", 1)[0] + ".jpg"
-    image = http.download(db.public_url("episodes", poster), timeout=60)
+    who = people[0]
+    image = http.download(db.signed_url("character-refs", who["ref_image_paths"][0]),
+                          timeout=60)
     line = "You came back. After all these years, you finally came back."
-    mp3, _ = voice.speak(line, voice.female[0] if voice.female else voice.narrator)
+    vid = who.get("voice_id")
+    mp3, _ = voice.speak(line, vid if vid and voice.valid_voice(vid) else voice.narrator)
     with tempfile.TemporaryDirectory() as d:
         (Path(d) / "a.mp3").write_bytes(mp3)
         secs = video.duration(Path(d) / "a.mp3") + 0.3
     try:
-        clip, usd = motion.animate(image, mp3, "Close-up: a woman speaks to someone off "
-                                   "camera, emotional", "Emily", line, secs)
+        clip, usd = motion.animate(image, mp3, f"Close-up: {who['name']} speaks to "
+                                   "someone off camera, emotional", who["name"], line, secs)
     except MediaError as e:
         log(f"motion check FAILED: {e}")
         sys.exit(1)
