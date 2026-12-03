@@ -1,7 +1,7 @@
 """Assembles an episode MP4 with FFmpeg.
 
 Each scene is a still image with a slow zoom (Ken Burns), the spoken line as
-audio and burned-in captions. A title card opens the episode and a vote card
+audio and burned-in captions. Key scenes use a short moving clip instead of the still. A title card opens the episode and a vote card
 closes it. Segments share one format, so they are joined without re-encoding.
 
     title card -> scene 1 ... scene N -> "what happens next?" card
@@ -103,6 +103,18 @@ def _segment(work: Path, name: str, image: str, audio, secs: float, i: int,
     return f"{name}.mp4"
 
 
+def _clip_segment(work: Path, name: str, clip: str, audio: str, secs: float,
+                  w: int, h: int, lines: list):
+    """A key scene: the moving clip (cropped to 9:16, last frame held if it is short)
+    with our own voice track and the same captions as a still scene."""
+    (work / f"{name}.ass").write_text(_ass(w, h, secs, lines), encoding="utf-8")
+    vf = (f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps={FPS},"
+          f"tpad=stop_mode=clone:stop_duration={secs:.3f},ass={name}.ass")
+    run(["-i", clip, "-i", audio, "-vf", vf, "-af", "apad", "-t", f"{secs:.3f}",
+         "-map", "0:v", "-map", "1:a", *ENCODE, f"{name}.mp4"], work)
+    return f"{name}.mp4"
+
+
 def assemble(work: Path, scenes: list, title: str, number: int, options: list,
              height: int = 1920) -> Path:
     """scenes: [{"image": file, "audio": file, "speaker": str, "line": str}] in work.
@@ -120,8 +132,12 @@ def assemble(work: Path, scenes: list, title: str, number: int, options: list,
         lines = [("Caption", _esc(s["line"]))]
         if s.get("speaker") and s["speaker"] != "Narrator":
             lines.append(("Speaker", _esc(s["speaker"])))
-        parts.append(_segment(work, f"s{i:03d}", s["image"], s["audio"], secs, i,
-                              w, h, lines))
+        if s.get("clip"):
+            parts.append(_clip_segment(work, f"s{i:03d}", s["clip"], s["audio"], secs,
+                                       w, h, lines))
+        else:
+            parts.append(_segment(work, f"s{i:03d}", s["image"], s["audio"], secs, i,
+                                  w, h, lines))
     if options:
         text = "What happens next?\\N\\N" + "\\N".join(
             f"{k}. {_esc(o)}" for k, o in enumerate(options, start=1)) + "\\N\\NVote in the app"

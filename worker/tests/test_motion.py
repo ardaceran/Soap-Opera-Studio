@@ -1,0 +1,172 @@
+"""Key scenes become moving video (fal.ai); every other scene stays a still."""
+
+import json
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from sos_worker import http, media, story, video
+from sos_worker.llm import FakeLLM
+from sos_worker.pipeline import Pipeline, key_scenes
+
+HAS_FFMPEG = bool(shutil.which("ffmpeg"))
+
+
+def scene(i, line="Emily: Hello there.", visual="Medium: Emily in the hall"):
+    return {"id": f"sc{i}", "idx": i, "dialogue": line, "visual_prompt": visual}
+
+
+class KeyTagTest(unittest.TestCase):
+    def test_split_key(self):
+        self.assertEqual(media.split_key("Close-up: Emily gasps [key] [set: Hall]"),
+                         ("Close-up: Emily gasps [set: Hall]", True))
+        self.assertEqual(media.split_key("Wide: the hall"), ("Wide: the hall", False))
+        # the set tag still parses after the key tag is removed
+        self.assertEqual(media.split_set(media.split_key("Medium: x [key] [set: Hall]")[0]),
+                         ("Medium: x", "Hall"))
+
+    def test_prompt_asks_for_key_scenes_and_at_most_three_are_kept(self):
+        self.assertIn('"key": true', story.episode_prompt(
+            {"title": "t", "genre": "g", "setting": "s", "characters": []}, 1, [], None))
+        raw = {"title": "t", "poll_options": ["a", "b"], "scenes": [
+            {"speaker": "Emily", "line": f"Line {i}", "shot": "close-up",
+             "visual": "Emily", "key": True} for i in range(10)]}
+        ep = story.validate_episode(raw, ["Emily"])
+        self.assertEqual(sum("[key]" in s["visual"] for s in ep["scenes"]),
+                         story.MAX_KEY_SCENES)
+
+    def test_marked_scenes_win(self):
+        sc = [scene(1), scene(2, visual="Close-up: Emily [key]"), scene(3)]
+        self.assertEqual(key_scenes(sc, 3), {"sc2"})
+
+    def test_fallback_is_cliffhanger_plus_speaking_close_ups(self):
+        sc = [scene(1, visual="Close-up: Emily"), scene(2, "Narrator: Rain.", "Close-up: rain"),
+              scene(3, visual="Close-up: Emily cries"), scene(4, visual="Wide: hall"),
+              scene(5)]
+        self.assertEqual(key_scenes(sc, 3), {"sc5", "sc3", "sc1"})
+        self.assertEqual(key_scenes(sc, 1), {"sc5"})
+        self.assertEqual(key_scenes(sc, 0), set())
+
+
+class FalMotionTest(unittest.TestCase):
+    def test_submit_poll_download(self):
+        calls = []
+
+        def fake_request(method, url, headers, body=None, timeout=120):
+            calls.append((method, url, body))
+            if method == "POST":
+                return {"status_url": "https://q/status", "response_url": "https://q/result"}
+            if url.endswith("status"):
+                return {"status": "IN_PROGRESS"} if len(calls) < 3 else {"status": "COMPLETED"}
+            return {"video": {"url": "https://cdn/clip.mp4"}}
+
+        m = media.FalMotion("k")
+        with mock.patch.object(http, "request", side_effect=fake_request), \
+                mock.patch.object(http, "download", return_value=b"MP4") as dl:
+            clip, usd = m.animate(b"JPG", b"MP3", "Close-up: Emily gasps [set: Hall]",
+                                  "Emily", "It was you!", 3.2, sleep=lambda s: None)
+        self.assertEqual(clip, b"MP4")
+        self.assertAlmostEqual(usd, 0.04)            # 4 s x $0.01
+        body = calls[0][2]
+        self.assertEqual(calls[0][1], "https://queue.fal.run/creatify/boreal")
+        self.assertEqual(body["duration"], 4)
+        self.assertEqual(body["aspect_ratio"], "9:16")
+        self.assertTrue(body["image_url"].startswith("data:image/jpeg;base64,"))
+        self.assertTrue(body["audio_url"].startswith("data:audio/mpeg;base64,"))
+        self.assertIn('Emily: "It was you!"', body["prompt"])
+        self.assertNotIn("[set:", body["prompt"])
+        dl.assert_called_once()
+
+    def test_failed_job_raises_media_error(self):
+        def fake_request(method, url, headers, body=None, timeout=120):
+            if method == "POST":
+                return {"status_url": "s", "response_url": "r"}
+            return {"status": "FAILED"}
+
+        with mock.patch.object(http, "request", side_effect=fake_request):
+            with self.assertRaises(media.MediaError):
+                media.FalMotion("k").animate(b"J", b"A", "Wide: x", "Narrator", "Rain.", 2,
+                                             sleep=lambda s: None)
+
+    def test_off_without_key_or_scenes(self):
+        cfg = mock.Mock(fal_key="", motion_scenes=3)
+        self.assertIsNone(media.make_motion(cfg))
+        cfg = mock.Mock(fal_key="k", motion_scenes=0)
+        self.assertIsNone(media.make_motion(cfg))
+
+
+SERIES = {"id": "s1", "owner_id": "u1", "title": "T", "genre": "Drama", "setting": "S",
+          "characters": [{"id": "c1", "name": "Emily", "role": "Heiress",
+                          "description": "woman, red hair"}]}
+
+
+class Db:
+    def __init__(self):
+        self.series = json.loads(json.dumps(SERIES))
+        self.video = None
+        self.episode = {"id": "e1", "series_id": "s1", "number": 1, "title": "Arrival",
+                        "poll_options": ["a", "b"], "series": self.series, "scenes": [
+                            scene(1), scene(2, visual="Close-up: Emily [key]"), scene(3)]}
+
+    def get_episode_for_render(self, eid): return self.episode
+    def update_character(self, cid, v): pass
+    def update_scene(self, sid, v): pass
+    def set_episode_video(self, eid, p): self.video = p
+    def set_poll_closes(self, eid, t): pass
+    def signed_url(self, b, p, seconds=3600): return f"https://signed/{p}"
+    def upload(self, bucket, path, data, ctype): return path
+
+
+class ClipMotion:
+    """Makes a real 1-second test clip with FFmpeg (no network)."""
+    def __init__(self, fail=False):
+        self.fail, self.calls = fail, []
+
+    def animate(self, image, audio, visual, speaker, line, secs):
+        self.calls.append(visual)
+        if self.fail:
+            raise media.MediaError("quota")
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                            "testsrc=size=360x640:rate=24:duration=1", "-pix_fmt", "yuv420p",
+                            "c.mp4"], cwd=d, check=True)
+            return (Path(d) / "c.mp4").read_bytes(), 0.02
+
+
+@unittest.skipUnless(HAS_FFMPEG, "ffmpeg not installed")
+class AssembleMotionTest(unittest.TestCase):
+    def test_key_scene_is_animated_and_episode_finishes(self):
+        db, motion = Db(), ClipMotion()
+        pipe = Pipeline(db, FakeLLM(), 24, video_height=640, motion=motion, motion_scenes=3)
+        pipe.run({"type": "assemble", "series_id": "s1", "episode_id": "e1"})
+        self.assertEqual(motion.calls, ["Close-up: Emily"])   # only the [key] scene
+        self.assertEqual(db.video, "s1/e1.mp4")
+        self.assertGreaterEqual(pipe.last["cost"], 0.02)
+
+    def test_failed_clip_falls_back_to_the_still(self):
+        db, motion = Db(), ClipMotion(fail=True)
+        logs = []
+        pipe = Pipeline(db, FakeLLM(), 24, video_height=640, motion=motion,
+                        motion_scenes=3, log=logs.append)
+        pipe.run({"type": "assemble", "series_id": "s1", "episode_id": "e1"})
+        self.assertEqual(db.video, "s1/e1.mp4")
+        self.assertTrue(any("still used" in m for m in logs))
+
+    def test_clip_segment_matches_the_line_length(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                            "testsrc=size=360x640:rate=24:duration=1", "-pix_fmt", "yuv420p",
+                            "clip.mp4"], cwd=d, check=True)
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                            "sine=frequency=300:duration=2.5", "a.mp3"], cwd=d, check=True)
+            name = video._clip_segment(work, "k1", "clip.mp4", "a.mp3", 2.8, 360, 640,
+                                       [("Caption", "Hi")])
+            self.assertAlmostEqual(video.duration(work / name), 2.8, delta=0.15)
+
+
+if __name__ == "__main__":
+    unittest.main()
