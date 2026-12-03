@@ -45,6 +45,14 @@ jobs:
           (cd build/web && python -m http.server 8080 >/dev/null 2>&1 &)
           sleep 2
           python tools/app_preview.py http://localhost:8080/ shots
+      - name: Print pictures as base64 (for reading from the log)
+        run: |
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null
+          cd shots
+          for f in *.png; do
+            ffmpeg -loglevel error -y -i "$f" -vf scale=390:-2 -q:v 3 "${f%.png}.jpg"
+            echo "=====BEGIN ${f%.png}.jpg"; base64 -w 0 "${f%.png}.jpg"; echo; echo "=====END"
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: app-preview
