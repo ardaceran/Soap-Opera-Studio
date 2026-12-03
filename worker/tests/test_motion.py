@@ -172,5 +172,36 @@ class AssembleMotionTest(unittest.TestCase):
             self.assertAlmostEqual(video.duration(work / name), 2.8, delta=0.15)
 
 
+class PosterBackfillTest(unittest.TestCase):
+    @unittest.skipUnless(HAS_FFMPEG, "ffmpeg not installed")
+    def test_old_episode_gets_a_frame_as_poster_new_one_is_skipped(self):
+        from sos_worker.__main__ import backfill_posters
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i",
+                            "testsrc=size=180x320:rate=24:duration=6", "-pix_fmt", "yuv420p",
+                            "v.mp4"], cwd=d, check=True)
+            mp4 = (Path(d) / "v.mp4").read_bytes()
+
+        class D:
+            uploads = {}
+            def episodes_with_video(self):
+                return [{"id": "e1", "video_path": "s/e1.mp4"},
+                        {"id": "e2", "video_path": "s/e2.mp4"}]
+            def public_url(self, b, p): return p
+            def upload(self, b, p, data, ct): self.uploads[p] = data
+
+        def dl(url, timeout=120):
+            if url == "s/e2.jpg":
+                return b"JPG"                       # e2 already has a poster
+            if url.endswith(".jpg"):
+                raise http.HttpError(400, "not found")
+            return mp4
+
+        db = D()
+        with mock.patch.object(http, "download", side_effect=dl):
+            self.assertEqual(backfill_posters(db), 1)
+        self.assertEqual(list(db.uploads), ["s/e1.jpg"])
+
+
 if __name__ == "__main__":
     unittest.main()

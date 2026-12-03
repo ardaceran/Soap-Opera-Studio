@@ -218,15 +218,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
               final t = ((box.maxHeight - kToolbarHeight) / (380 - kToolbarHeight))
                   .clamp(0.0, 1.0);
               final poster = series.posterUrl;
-              final fallback = DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: series.colors,
-                    begin: Alignment.topRight,
-                    end: Alignment.bottomLeft,
-                  ),
-                ),
-              );
+              final fallback = PosterArt(series);
               return Stack(
                 fit: StackFit.expand,
                 children: [
@@ -278,18 +270,25 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                     child: Row(
                       children: [
                         for (final c in series.characters)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 18),
+                          Container(
+                            width: 104,
+                            margin: const EdgeInsets.only(right: 10),
                             child: Column(
                               children: [
-                                CharacterAvatar(c, radius: 28),
-                                const SizedBox(height: 6),
+                                CharacterAvatar(c, radius: 30),
+                                const SizedBox(height: 8),
                                 Text(c.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                        fontWeight: FontWeight.w600)),
+                                        fontWeight: FontWeight.w700, fontSize: 14)),
+                                const SizedBox(height: 2),
                                 Text(c.role,
+                                    maxLines: 2,
+                                    textAlign: TextAlign.center,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
-                                        color: kSageDim, fontSize: 11)),
+                                        color: kSage, fontSize: 11.5, height: 1.3)),
                               ],
                             ),
                           ),

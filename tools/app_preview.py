@@ -39,10 +39,8 @@ with sync_playwright() as p:
     page.mouse.wheel(0, 600)
     shot(page, "02_login_form", 1500)
     page.mouse.wheel(0, -600)
-    try:
-        page.locator("flt-semantics-placeholder").click(force=True, timeout=5000)
-    except Exception as e:
-        print("semantics:", e)
+    # Turn on Flutter's accessibility tree (its button sits off-screen).
+    page.evaluate("document.querySelector('flt-semantics-placeholder')?.click()")
     page.wait_for_timeout(800)
     tap(page, "Watch as a guest")
     shot(page, "03_home", 7000)

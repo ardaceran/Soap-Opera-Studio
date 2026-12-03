@@ -131,15 +131,7 @@ class SeriesCard extends StatelessWidget {
     final voting = series.episodes.any((e) => e.status == EpisodeStatus.voting);
     final making = series.episodes.any((e) => e.status == EpisodeStatus.rendering);
     final poster = series.posterUrl;
-    final fallback = DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: series.colors,
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-        ),
-      ),
-    );
+    final fallback = PosterArt(series);
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
       child: Material(
@@ -224,6 +216,35 @@ class SeriesCard extends StatelessWidget {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+
+/// Poster for a series without a picture yet: the genre's velvet colours and the
+/// title's first letter, huge and faint, like a title card.
+class PosterArt extends StatelessWidget {
+  const PosterArt(this.series, {super.key});
+  final Series series;
+
+  @override
+  Widget build(BuildContext context) {
+    final letter = series.title.trim().isEmpty ? 'S' : series.title.trim()[0];
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: series.colors,
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+      ),
+      child: ClipRect(
+        child: Align(
+          alignment: const Alignment(1.6, -1.15),
+          child: Text(letter,
+              style: display(420, color: kBlush.withAlpha(38), weight: FontWeight.w700)),
         ),
       ),
     );
