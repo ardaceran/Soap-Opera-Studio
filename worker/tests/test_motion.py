@@ -91,6 +91,35 @@ class FalMotionTest(unittest.TestCase):
                 media.FalMotion("k").animate(b"J", b"A", "Wide: x", "Narrator", "Rain.", 2,
                                              sleep=lambda s: None)
 
+    def test_unknown_model_falls_back_to_kling_avatar(self):
+        calls = []
+
+        def fake_request(method, url, headers, body=None, timeout=120):
+            calls.append((method, url))
+            if "creatify" in url:
+                raise http.HttpError(404, '{"detail":"Application \\"boreal\\" not found"}')
+            if method == "POST":
+                return {"status_url": "https://q/status", "response_url": "https://q/result"}
+            if url.endswith("status"):
+                return {"status": "COMPLETED"}
+            return {"video": {"url": "https://cdn/clip.mp4"}}
+
+        logs = []
+        m = media.FalMotion("k", log=logs.append)
+        with mock.patch.object(http, "request", side_effect=fake_request), \
+                mock.patch.object(http, "download", return_value=b"MP4"):
+            clip, usd = m.animate(b"J", b"A", "Close-up: Emily", "Emily", "Hi.", 2.5,
+                                  sleep=lambda s: None)
+            # second scene: Boreal is not asked again
+            m.animate(b"J", b"A", "Close-up: Emily", "Emily", "Hi.", 2.5, sleep=lambda s: None)
+        self.assertEqual(clip, b"MP4")
+        self.assertEqual(m.model, "fal-ai/kling-video/ai-avatar/v2/standard")
+        self.assertAlmostEqual(usd, 3 * 0.0562)
+        # queue then direct endpoint for Boreal, once only
+        self.assertEqual(sum("creatify" in u for _, u in calls), 2)
+        self.assertIn("https://fal.run/creatify/boreal", [u for _, u in calls])
+        self.assertTrue(any("no model creatify/boreal" in x for x in logs))
+
     def test_off_without_key_or_scenes(self):
         cfg = mock.Mock(fal_key="", motion_scenes=3)
         self.assertIsNone(media.make_motion(cfg))

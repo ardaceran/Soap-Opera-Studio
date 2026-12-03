@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from .config import Config
 from .db import Db
 from .llm import TransientLLMError, make_llm
-from .media import make_media, make_motion
+from .media import MediaError, make_media, make_motion
 from .pipeline import Pipeline
 
 
@@ -101,15 +101,54 @@ def status() -> None:
     sys.exit(1 if counts.get("failed") else 0)
 
 
+def motion_check() -> None:
+    """One short moving clip from the newest episode poster and one spoken line,
+    to try the motion model without touching any episode. The clip is uploaded
+    to episodes/motion-check/ and its link printed. Costs a few cents."""
+    import tempfile
+    from pathlib import Path
+    from . import http, video
+    cfg = Config.from_env()
+    db = Db(cfg)
+    _, voice = make_media(cfg)
+    motion = make_motion(cfg, log)
+    if not motion:
+        log("motion check: no FAL_KEY or MOTION_SCENES=0, nothing to try")
+        sys.exit(1)
+    eps = db.episodes_with_video()
+    if not eps:
+        log("motion check: no episode with a poster yet")
+        sys.exit(1)
+    poster = eps[0]["video_path"].rsplit(".", 1)[0] + ".jpg"
+    image = http.download(db.public_url("episodes", poster), timeout=60)
+    line = "You came back. After all these years, you finally came back."
+    mp3, _ = voice.speak(line, voice.female[0] if voice.female else voice.narrator)
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "a.mp3").write_bytes(mp3)
+        secs = video.duration(Path(d) / "a.mp3") + 0.3
+    try:
+        clip, usd = motion.animate(image, mp3, "Close-up: a woman speaks to someone off "
+                                   "camera, emotional", "Emily", line, secs)
+    except MediaError as e:
+        log(f"motion check FAILED: {e}")
+        sys.exit(1)
+    path = f"motion-check/{int(time.time())}.mp4"
+    db.upload("episodes", path, clip, "video/mp4")
+    log(f"motion check OK · model {motion.model} · {secs:.1f} s · ${usd:.3f} · "
+        f"{db.public_url('episodes', path)}")
+
+
 def main() -> None:
     if "--status" in sys.argv:
         return status()
+    if "--motion-check" in sys.argv:
+        return motion_check()
     once = "--once" in sys.argv
     cfg = Config.from_env()
     db = Db(cfg)
     llm = make_llm(cfg)
     images, voice = make_media(cfg)
-    motion = make_motion(cfg)
+    motion = make_motion(cfg, log)
     pipe = Pipeline(db, llm, cfg.poll_hours, images, voice,
                     cfg.video_height, cfg.max_scenes,
                     (cfg.claude_usd_in, cfg.claude_usd_out), cfg.poll_minutes,
