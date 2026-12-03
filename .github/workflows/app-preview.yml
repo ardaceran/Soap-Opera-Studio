@@ -1,0 +1,51 @@
+# Screenshots of the app as a phone shows it, built from this branch (no deploy).
+# Used to check the design before a release. Pictures are in the run's artifact.
+name: App preview
+
+on:
+  workflow_dispatch:
+    inputs:
+      supabase_url:
+        description: "Supabase project URL (empty = the one in lib/config.dart)"
+        default: ""
+      supabase_key:
+        description: "Its publishable key (sb_publishable_...)"
+        default: ""
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp -R needed_files/. .
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build for the web
+        env:
+          SB_URL: ${{ inputs.supabase_url }}
+          SB_KEY: ${{ inputs.supabase_key }}
+        run: |
+          case "$SB_KEY" in sb_secret_*|*service_role*) echo "::error::secret key"; exit 1;; esac
+          defs=""
+          if [ -n "$SB_URL" ] && [ -n "$SB_KEY" ]; then
+            defs="--dart-define=SUPABASE_URL=$SB_URL --dart-define=SUPABASE_KEY=$SB_KEY"
+          fi
+          flutter build web --release --base-href / $defs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Screenshots
+        run: |
+          pip install -q playwright
+          python -m playwright install --with-deps chromium
+          (cd build/web && python -m http.server 8080 >/dev/null 2>&1 &)
+          sleep 2
+          python tools/app_preview.py http://localhost:8080/ shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-preview
+          path: shots

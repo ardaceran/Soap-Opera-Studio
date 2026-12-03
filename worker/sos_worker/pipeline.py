@@ -195,6 +195,12 @@ class Pipeline:
                                  ep.get("poll_options") or [], self.video_height)
             path = self.db.upload("episodes", f"{sid}/{eid}.mp4", mp4.read_bytes(),
                                   "video/mp4")
+            # Poster for the app's series cards: the first key scene's still (public,
+            # next to the video), else the first scene where someone speaks.
+            poster = next((p for p in parts if p.get("clip")), None) or next(
+                (p for p in parts if p["speaker"] != "Narrator"), parts[0])
+            self.db.upload("episodes", f"{sid}/{eid}.jpg",
+                           (work / poster["image"]).read_bytes(), "image/jpeg")
         self.db.set_episode_video(eid, path)
         # Viewers can only vote after watching, so the vote clock starts now.
         self.db.set_poll_closes(eid, _iso(_now() + self.poll_window))

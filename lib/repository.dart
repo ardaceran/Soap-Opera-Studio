@@ -81,25 +81,25 @@ class Repo {
   // ---------------------------------------------------------------- series
 
   static const List<Color> _charColors = [
-    Color(0xFFE6B450),
-    Color(0xFF5AA9E6),
-    Color(0xFFB06AB3),
-    Color(0xFF4CAF7A),
+    Color(0xFFF3B6C4), // blush
+    Color(0xFFE5CF9E), // champagne
+    Color(0xFF9FD8B9), // mint
+    Color(0xFFC9B6F3), // lilac
   ];
 
   static List<Color> _seriesColors(String genre) {
     switch (genre) {
       case 'Romance':
       case 'Romantik':
-        return const [Color(0xFF1B5E8E), Color(0xFF0F1E2A)];
+        return const [Color(0xFF7A2C45), Color(0xFF0C3B35)];
       case 'Thriller':
       case 'Gerilim':
-        return const [Color(0xFF2A4A3A), Color(0xFF0F1A14)];
+        return const [Color(0xFF243F5C), Color(0xFF082A26)];
       case 'Comedy':
       case 'Komedi':
-        return const [Color(0xFFB5651D), Color(0xFF2A1A0A)];
+        return const [Color(0xFF9A6A2A), Color(0xFF0C3B35)];
       default:
-        return const [Color(0xFF8E1B3A), Color(0xFF2A0F1E)];
+        return const [Color(0xFF4A2550), Color(0xFF082A26)];
     }
   }
 

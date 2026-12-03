@@ -102,7 +102,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: const Text('Cancel'),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+            style: FilledButton.styleFrom(backgroundColor: kAlert, foregroundColor: kVelvetDeep),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Yes, delete'),
           ),
@@ -152,7 +152,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             SizedBox(
               width: 120,
               child: Text(label,
-                  style: const TextStyle(color: Colors.white54, fontSize: 13)),
+                  style: const TextStyle(color: kSageDim, fontSize: 13)),
             ),
             Expanded(child: Text(value)),
           ],
@@ -191,7 +191,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const Text(
                 'You are browsing as a guest.\nSign in to create series and vote.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white70),
+                style: TextStyle(color: kSage),
               ),
               const SizedBox(height: 16),
               FilledButton(
@@ -266,7 +266,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _row('My series', '$_seriesCount'),
           const Text(
             'Only your email and display name are stored. Deleting your account also deletes your series, characters and votes.',
-            style: TextStyle(color: Colors.white54, fontSize: 12),
+            style: TextStyle(color: kSageDim, fontSize: 12),
           ),
         ]),
         OutlinedButton.icon(
@@ -277,8 +277,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         const SizedBox(height: 10),
         OutlinedButton.icon(
           style: OutlinedButton.styleFrom(
-            foregroundColor: Colors.red.shade300,
-            side: BorderSide(color: Colors.red.shade300),
+            foregroundColor: kAlert,
+            side: BorderSide(color: kAlert),
           ),
           onPressed: _deleteAccount,
           icon: const Icon(Icons.delete_forever),

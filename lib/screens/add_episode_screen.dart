@@ -122,7 +122,7 @@ class _AddEpisodeScreenState extends State<AddEpisodeScreen> {
           Text(
             'One line per scene, as "Name: what they say".'
             '${names.isEmpty ? '' : ' Characters: $names.'}',
-            style: const TextStyle(color: Colors.white54, fontSize: 12),
+            style: const TextStyle(color: kSageDim, fontSize: 12),
           ),
           const SizedBox(height: 8),
           TextField(
@@ -208,7 +208,7 @@ class _AddEpisodeScreenState extends State<AddEpisodeScreen> {
             ),
             child: const Text(
               'The episode is published right away. Later the AI worker will write episodes for you.',
-              style: TextStyle(color: Colors.white70, fontSize: 12),
+              style: TextStyle(color: kSage, fontSize: 12),
             ),
           ),
           const SizedBox(height: 16),

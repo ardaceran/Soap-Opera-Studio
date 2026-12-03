@@ -68,7 +68,7 @@ class _GenerationStatusScreenState extends State<GenerationStatusScreen> {
           child: CircularProgressIndicator(strokeWidth: 2.5),
         );
       case 'failed':
-        return Icon(Icons.error, color: Colors.red.shade300);
+        return Icon(Icons.error, color: kAlert);
       default:
         return const Icon(Icons.schedule, color: kGrey);
     }
@@ -94,17 +94,17 @@ class _GenerationStatusScreenState extends State<GenerationStatusScreen> {
           const SizedBox(height: 6),
           const Text(
             'Generation jobs for this series, live from the database.',
-            style: TextStyle(color: Colors.white70),
+            style: TextStyle(color: kSage),
           ),
           const SizedBox(height: 20),
           if (_error != null)
             Text('Could not load jobs: $_error',
-                style: TextStyle(color: Colors.red.shade300))
+                style: TextStyle(color: kAlert))
           else if (jobs == null)
             const Center(child: CircularProgressIndicator())
           else if (jobs.isEmpty)
             const Text('No generation jobs yet.',
-                style: TextStyle(color: Colors.white54))
+                style: TextStyle(color: kSageDim))
           else
             for (final j in jobs)
               ListTile(
@@ -127,7 +127,7 @@ class _GenerationStatusScreenState extends State<GenerationStatusScreen> {
               ),
               child: const Text(
                 'Waiting for the generation worker. Jobs stay queued until the worker is running.',
-                style: TextStyle(color: Colors.white70, fontSize: 13),
+                style: TextStyle(color: kSage, fontSize: 13),
               ),
             ),
           ],
