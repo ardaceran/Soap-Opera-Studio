@@ -42,9 +42,11 @@ class KeyTagTest(unittest.TestCase):
         sc = [scene(1), scene(2, visual="Close-up: Emily [key]"), scene(3)]
         self.assertEqual(key_scenes(sc, 3), {"sc2"})
 
-    def test_fallback_is_cliffhanger_plus_speaking_close_ups(self):
-        sc = [scene(1, visual="Close-up: Emily"), scene(2, "Narrator: Rain.", "Close-up: rain"),
-              scene(3, visual="Close-up: Emily cries"), scene(4, visual="Wide: hall"),
+    def test_fallback_is_cliffhanger_plus_narrator_action_beats(self):
+        sc = [scene(1, "Narrator: Emily runs.", "Wide: Emily runs through the rain"),
+              scene(2, visual="Close-up: Emily"),
+              scene(3, "Narrator: A car speeds off.", "Medium: a car speeds off"),
+              scene(4, "Narrator: The house.", "Establishing: the house"),
               scene(5)]
         self.assertEqual(key_scenes(sc, 3), {"sc5", "sc3", "sc1"})
         self.assertEqual(key_scenes(sc, 1), {"sc5"})
@@ -130,6 +132,38 @@ class FalMotionTest(unittest.TestCase):
         with mock.patch.object(http, "request", side_effect=fake_request):
             with self.assertRaises(media.MediaError):   # the pipeline then uses the still
                 m.animate(b"J", b"A", "Close-up: Emily", "Emily", "Hi.", 2, sleep=lambda s: None)
+
+    def test_narrator_action_beat_uses_kling_image_to_video(self):
+        calls = []
+
+        def fake_request(method, url, headers, body=None, timeout=120):
+            calls.append((method, url, body))
+            if method == "POST":
+                return {"status_url": "https://q/status", "response_url": "https://q/result"}
+            if url.endswith("status"):
+                return {"status": "COMPLETED"}
+            return {"video": {"url": "https://cdn/clip.mp4"}}
+
+        m = media.FalMotion("k")
+        with mock.patch.object(http, "request", side_effect=fake_request), \
+                mock.patch.object(http, "download", return_value=b"MP4"):
+            clip, usd = m.animate(b"J", b"A", "Wide: Emily runs through the rain [set: Yard]",
+                                  "Narrator", "Emily runs into the storm.", 3.1,
+                                  sleep=lambda s: None)
+        url, body = calls[0][1], calls[0][2]
+        self.assertTrue(url.endswith("fal-ai/kling-video/v2.5-turbo/standard/image-to-video"))
+        self.assertEqual(body["duration"], "5")
+        self.assertIn("image_url", body)
+        self.assertNotIn("audio_url", body)          # silent clip, our narrator voice on top
+        self.assertIn("Emily runs through the rain", body["prompt"])
+        self.assertAlmostEqual(usd, 0.21)           # Kling 2.5 Turbo: $0.21 per 5 s
+
+    def test_image_prompt_keeps_two_people_apart(self):
+        series = {"setting": "S", "characters": [
+            {"name": "Emily", "description": "red hair"},
+            {"name": "Daniel", "description": "grey suit"}]}
+        p = media.scene_prompt("Medium: Emily argues with Daniel", "Emily", series, False)
+        self.assertIn("no hugging", p)
 
     def test_kling_avatar_is_the_default(self):
         m = media.FalMotion("k")

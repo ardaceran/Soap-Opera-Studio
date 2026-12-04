@@ -172,6 +172,10 @@ def scene_prompt(visual: str, speaker: str, series: dict, has_ref: bool) -> str:
         n = len(people)
         who = (f"Exactly {n} {'person' if n == 1 else 'people'} in the frame: "
                + "; ".join(one(c) for c in people) + ". Nobody else, no duplicates.")
+        if n > 1:
+            who += (" They stand apart at a natural distance, each in their own pose; "
+                    "no hugging, touching or linked arms unless the text says so. "
+                    "Body language fits the mood of the scene.")
     else:
         who = "No people in the frame, only the place, the weather and objects."
     keep = ("Keep this person's face, hair and look exactly the same. " if has_ref else "")
@@ -262,6 +266,13 @@ MOTION_MODELS = {
 }
 DEFAULT_MOTION_MODEL = "fal-ai/kling-video/ai-avatar/v2/standard"
 
+# Narrator beats (an action or a visible emotion): real image-to-video motion (silent
+# clip, our narrator voice plays over it). Kling 2.5 Turbo: $0.21 per 5 s clip; Kling 2.6 Pro as backup.
+ACTION_MODELS = {
+    "fal-ai/kling-video/v2.5-turbo/standard/image-to-video": 0.042,
+    "fal-ai/kling-video/v2.6/pro/image-to-video": 0.07,
+}
+
 
 class FalMotion:
     """Turns a key scene's still + its spoken line into a short moving clip.
@@ -281,7 +292,8 @@ class FalMotion:
         self.headers = {"Authorization": "Key " + key}
         self.models = [model] + [m for m in (fallbacks if fallbacks is not None
                                              else MOTION_MODELS) if m != model]
-        self.prices = dict(MOTION_MODELS, **{model: usd_per_sec})
+        self.prices = dict(MOTION_MODELS, **ACTION_MODELS, **{model: usd_per_sec})
+        self.action_models = list(ACTION_MODELS)
         self.model = model
         self.usd_per_sec = usd_per_sec
         self.resolution = resolution
@@ -304,9 +316,26 @@ class FalMotion:
                 f"exactly as in the image. No new people.\n\n"
                 f"[SPEECH]\n{speech}\n\n[SOUNDS]\nQuiet room tone.\n\n[TEXT]\nNone.")
 
+    @staticmethod
+    def action_prompt(visual: str, line: str) -> str:
+        text = split_shot(split_set(visual)[0])[1]
+        return (f"{text}. {line} The moment happens now with natural, realistic movement "
+                f"of the body and face; the camera follows it calmly. Keep every face, "
+                f"outfit and the location exactly as in the image. No new people, no text.")
+
     def _body(self, model, image, audio, visual, speaker, line, dur):
         img = "data:image/jpeg;base64," + base64.b64encode(image).decode()
         aud = "data:audio/mpeg;base64," + base64.b64encode(audio).decode()
+        if model in ACTION_MODELS:
+            body = {"prompt": self.action_prompt(visual, line),
+                    "duration": "5" if dur <= 5 else "10",
+                    "negative_prompt": "blur, distort, low quality, text, extra people, "
+                                       "deformed hands, changing face"}
+            if "v2.6" in model:
+                body.update(start_image_url=img, generate_audio=False)
+            else:
+                body["image_url"] = img
+            return body
         if model.startswith("creatify/"):
             return {
                 "prompt": self.prompt(visual, speaker, line),
@@ -359,7 +388,9 @@ class FalMotion:
         sleep = sleep or time.sleep
         dur = max(2, min(20, int(secs + 0.999)))
         errors = []
-        for model in self.models:
+        # The Narrator's action beats get real motion; spoken lines a talking clip.
+        models = self.action_models if speaker in ("", "Narrator") else self.models
+        for model in models:
             if model in self.dead:
                 continue
             body = self._body(model, image, audio, visual, speaker, line, dur)
@@ -367,7 +398,8 @@ class FalMotion:
                 res = self._one(model, body, sleep)
                 clip = http.download(res["video"]["url"], timeout=180)
                 self.model = model
-                return clip, dur * self.prices.get(model, self.usd_per_sec)
+                billed = (5 if dur <= 5 else 10) if model in ACTION_MODELS else dur
+                return clip, billed * self.prices.get(model, self.usd_per_sec)
             except http.HttpError as e:
                 if e.status == 404:
                     self.dead.add(model)
