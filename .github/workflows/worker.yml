@@ -1,7 +1,8 @@
 # Runs the generation worker on GitHub's servers, so nobody needs Docker on a laptop.
-# Automatic: with the repository variable AUTO_WORKER = true it starts every 10 minutes,
-# makes whatever is waiting (new series, next episodes, closed votes) and stops when the
-# queue is empty. By hand: Actions tab -> "Run worker" -> Run workflow.
+# Automatic: with the repository variable AUTO_WORKER = true the worker is always on.
+# Each run listens to the queue for 55 minutes (new series, next episodes, closed votes)
+# and starts the next run before it ends; a 10-minute schedule restarts the chain if it
+# ever breaks. By hand: Actions tab -> "Run worker" -> Run workflow.
 #
 # Keys come from the repository's GitHub Secrets (Settings -> Secrets and variables ->
 # Actions). They are never shown in the logs. Needed: SUPABASE_URL, SUPABASE_SECRET_KEY.
@@ -43,7 +44,11 @@ on:
         options: [work, motion-check]
         default: work
 
-concurrency: worker   # never two workers at once
+concurrency: worker   # never two workers at once (a new run waits for the current one)
+
+permissions:
+  contents: read
+  actions: write   # to start the next run (keeps the worker on)
 
 jobs:
   worker:
@@ -77,8 +82,8 @@ jobs:
           POLL_MINUTES: ${{ inputs.poll_minutes || vars.POLL_MINUTES }}
           MEDIA_PROVIDER: ${{ inputs.images || 'cloudflare' }}
           MOTION_SCENES: ${{ inputs.motion_scenes || '3' }}
-          # Scheduled runs stop after 2 idle minutes; a manual run keeps going.
-          IDLE_EXIT_MINUTES: ${{ github.event_name == 'schedule' && '2' || '0' }}
+          # Always on: the worker keeps listening to the queue for its whole run.
+          IDLE_EXIT_MINUTES: "0"
         run: |
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SECRET_KEY" ]; then
             echo "::error::Add SUPABASE_URL and SUPABASE_SECRET_KEY in Settings -> Secrets and variables -> Actions"
@@ -88,5 +93,13 @@ jobs:
             python -m sos_worker --motion-check
             exit $?
           fi
-          m=${{ inputs.minutes || '50' }}; [ "$m" -gt 300 ] && m=300
+          m=${{ inputs.minutes || '55' }}; [ "$m" -gt 300 ] && m=300
           timeout $(( m * 60 )) python -m sos_worker || [ $? -eq 124 ]
+      # With AUTO_WORKER = true the worker never really stops: before this run ends
+      # it starts the next one, so new series are picked up within seconds. If the
+      # chain ever breaks (a crash), the 10-minute schedule starts it again.
+      - name: Keep the worker on (start the next run)
+        if: success() && vars.AUTO_WORKER == 'true' && (inputs.task || 'work') == 'work'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run worker.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}"
