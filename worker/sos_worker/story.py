@@ -37,9 +37,10 @@ Setting: {series['setting']}
 Characters:
 {_cast(series)}
 
-This is a visual, action-driven drama for short vertical video: every episode is built
-around physical events (a chase, a storm, a fight, an escape, a fire, a break-in, a car
-leaving at night), not around long conversations.
+This is short vertical video: whatever the genre (drama is fine), every episode needs
+moments people can SEE, not only conversations: an action (a chase, a storm, a fight,
+a car leaving at night) or a strong visible emotion (someone breaking down in tears,
+collapsing into a chair, tearing up a letter).
 
 Also fix how each character looks, so every picture of the season shows the same
 person: age, build, face, hair, and one outfit they keep wearing (one sentence each).
@@ -107,10 +108,10 @@ Continuity (very important):
 - Describe each character in "visual" with their fixed look from the cast list.
 
 Rules:
-- 12 to 15 scenes, about 60-90 seconds in total. This is an action-driven drama:
-  about half of the scenes are action beats told by the Narrator in one short sentence
-  (max 15 words) while the picture shows the action happening; the other scenes are
-  short spoken lines (max 15 words). No long conversations, no speeches.
+- 12 to 15 scenes, about 60-90 seconds in total. Mix short spoken lines (max 15 words)
+  with visual beats told by the Narrator in one short sentence (max 15 words) while the
+  picture shows it: a physical action or a visible emotion. At least a third of the
+  scenes are such beats. No long conversations, no speeches.
 - "speaker" is one of: {names}, Narrator.
 - "shot" is one of: {", ".join(SHOTS)}. Vary it like a TV editor: never the same shot
   twice in a row, open with an establishing shot, use close-ups for strong emotions.
@@ -120,14 +121,17 @@ Rules:
   the desk, leaning forward"); place, light, mood. People keep a natural distance and
   never hug, touch or link arms unless the line is about exactly that. Body language
   matches the mood of the line (an argument looks tense, not friendly). No text.
-- Narrator action beats show the action itself (wide or medium shot): who moves, where,
-  how (running through the rain, slamming a door, grabbing a ledger, a car speeding
-  away). Narrator scenes without action show the place, the weather or an object.{set_rule}
+- Narrator beats show the moment itself: who moves and how (running through the rain,
+  slamming a door, a car speeding away) or what the face and body show (Emily breaks
+  down in tears, close-up). Other Narrator scenes show the place, the weather or an
+  object.{set_rule}
 - End with a cliffhanger and give 3 short options for what happens next (viewers vote on them).
-- Mark 2 or 3 key scenes with "key": true. Key scenes must be Narrator action beats
-  with clear, big physical movement (running, fighting, falling, driving, fire, storm,
-  breaking something), one of them the final cliffhanger. They become real moving
-  video; all other scenes are stills, so never mark a quiet conversation as key.
+- Mark 2 or 3 key scenes with "key": true: the moments where movement carries the
+  meaning. That can be an action (running, fighting, driving, fire, storm, breaking
+  something) or a strong visible emotion (crying, collapsing, a slap, tearing a letter),
+  whatever fits this story; one of them is the final cliffhanger. Write key scenes as
+  Narrator beats that describe the movement. They become real moving video; all other
+  scenes are stills, so never mark a scene where someone only talks.
 
 Return JSON:
 {{"title": "...", "summary": "2 sentences for the series bible",

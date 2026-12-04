@@ -286,20 +286,20 @@ def _iso(t) -> str:
 def key_scenes(scenes: list, limit: int) -> set:
     """Ids of the scenes that become moving video: those the script marked [key];
     if none is marked (older scripts), the last scene (the cliffhanger) and the
-    last Narrator beats in wide or medium shots."""
+    last Narrator beats with people in them (wide, medium or close-up)."""
     if limit <= 0 or not scenes:
         return set()
     marked = [s["id"] for s in scenes if media.split_key(s.get("visual_prompt") or "")[1]]
     if marked:
         return set(marked[:limit])
     picks = [scenes[-1]["id"]]
-    # Unmarked (older) scripts: Narrator beats in wide or medium shots move best.
+    # Unmarked (older) scripts: Narrator beats (an action or an emotion) move best.
     for s in reversed(scenes[:-1]):
         if len(picks) >= limit:
             break
         shot = media.split_shot(s.get("visual_prompt") or "")[0]
         speaker = split_dialogue(s.get("dialogue") or "")[0]
-        if speaker == "Narrator" and shot in ("wide", "medium"):
+        if speaker == "Narrator" and shot in ("wide", "medium", "close-up"):
             picks.append(s["id"])
     return set(picks)
 

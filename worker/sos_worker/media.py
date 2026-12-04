@@ -266,8 +266,8 @@ MOTION_MODELS = {
 }
 DEFAULT_MOTION_MODEL = "fal-ai/kling-video/ai-avatar/v2/standard"
 
-# Narrator action beats: real image-to-video motion (silent clip, our narrator voice
-# plays over it). Kling 2.5 Turbo: $0.21 per 5 s clip; Kling 2.6 Pro as backup.
+# Narrator beats (an action or a visible emotion): real image-to-video motion (silent
+# clip, our narrator voice plays over it). Kling 2.5 Turbo: $0.21 per 5 s clip; Kling 2.6 Pro as backup.
 ACTION_MODELS = {
     "fal-ai/kling-video/v2.5-turbo/standard/image-to-video": 0.042,
     "fal-ai/kling-video/v2.6/pro/image-to-video": 0.07,
@@ -319,9 +319,9 @@ class FalMotion:
     @staticmethod
     def action_prompt(visual: str, line: str) -> str:
         text = split_shot(split_set(visual)[0])[1]
-        return (f"{text}. {line} Realistic cinematic motion: the action happens now, the "
-                f"camera follows it. Keep every face, outfit and the location exactly as "
-                f"in the image. No new people, no text.")
+        return (f"{text}. {line} The moment happens now with natural, realistic movement "
+                f"of the body and face; the camera follows it calmly. Keep every face, "
+                f"outfit and the location exactly as in the image. No new people, no text.")
 
     def _body(self, model, image, audio, visual, speaker, line, dur):
         img = "data:image/jpeg;base64," + base64.b64encode(image).decode()
