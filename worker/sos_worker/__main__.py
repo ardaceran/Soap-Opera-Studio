@@ -5,6 +5,7 @@ Run:  python -m sos_worker          (keeps running)
       python -m sos_worker --status (prints job counts; exit code 1 if any job failed)
 """
 
+import os
 import signal
 import sys
 import threading
@@ -175,6 +176,10 @@ def main() -> None:
 
     signal.signal(signal.SIGTERM, _stop_on_sigterm)
     last_poll_check = 0.0
+    # Scheduled runs (every few minutes on GitHub) stop once the queue has been
+    # empty this long; the next scheduled run picks up anything new.
+    idle_exit = float(os.environ.get("IDLE_EXIT_MINUTES") or 0) * 60
+    idle_since = time.time()
 
     while True:
         # Close finished votes; each one queues the script of the next episode.
@@ -199,8 +204,12 @@ def main() -> None:
             if once:
                 log("queue empty, exiting")
                 return
+            if idle_exit and time.time() - idle_since >= idle_exit:
+                log("queue empty, exiting until the next scheduled run")
+                return
             time.sleep(cfg.idle_seconds)
             continue
+        idle_since = time.time()
 
         label = f"{job['type']} · series {job['series_id'][:8]}"
         log(f"start  {label} (attempt {job.get('attempts')})")
@@ -210,6 +219,7 @@ def main() -> None:
             r = pipe.last
             db.finish_job(job["id"], r["provider"], r["cost"], r["episode_id"])
             log(f"done   {label} · {r['provider']} · ${r['cost']:.4f}")
+            idle_since = time.time()
         except KeyboardInterrupt:
             # Stopping mid-job: hand the job straight back to the queue.
             try:
