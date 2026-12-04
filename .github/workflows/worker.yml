@@ -1,5 +1,7 @@
 # Runs the generation worker on GitHub's servers, so nobody needs Docker on a laptop.
-# Start it by hand: Actions tab -> "Run worker" -> Run workflow (choose how many minutes).
+# Automatic: with the repository variable AUTO_WORKER = true it starts every 10 minutes,
+# makes whatever is waiting (new series, next episodes, closed votes) and stops when the
+# queue is empty. By hand: Actions tab -> "Run worker" -> Run workflow.
 #
 # Keys come from the repository's GitHub Secrets (Settings -> Secrets and variables ->
 # Actions). They are never shown in the logs. Needed: SUPABASE_URL, SUPABASE_SECRET_KEY.
@@ -10,6 +12,10 @@
 name: Run worker
 
 on:
+  # Runs by itself every 10 minutes: picks up new series, episodes and closed
+  # votes, works until the queue is empty, then stops. Nobody has to press a button.
+  schedule:
+    - cron: "*/10 * * * *"
   workflow_dispatch:
     inputs:
       minutes:
@@ -41,6 +47,10 @@ concurrency: worker   # never two workers at once
 
 jobs:
   worker:
+    # The 10-minute schedule only runs where it was switched on: repository
+    # variable AUTO_WORKER = true (Settings -> Secrets and variables -> Actions ->
+    # Variables). Pressing "Run workflow" always works.
+    if: github.event_name != 'schedule' || vars.AUTO_WORKER == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 310
     steps:
@@ -62,19 +72,21 @@ jobs:
           ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          VIDEO_HEIGHT: ${{ inputs.quality == 'full' && '1920' || '960' }}
-          MEDIA_MAX_SCENES: ${{ inputs.quality == 'full' && '0' || '3' }}
-          POLL_MINUTES: ${{ inputs.poll_minutes }}
-          MEDIA_PROVIDER: ${{ inputs.images }}
-          MOTION_SCENES: ${{ inputs.motion_scenes }}
+          VIDEO_HEIGHT: ${{ (inputs.quality || 'full') == 'full' && '1920' || '960' }}
+          MEDIA_MAX_SCENES: ${{ (inputs.quality || 'full') == 'full' && '0' || '3' }}
+          POLL_MINUTES: ${{ inputs.poll_minutes || vars.POLL_MINUTES }}
+          MEDIA_PROVIDER: ${{ inputs.images || 'cloudflare' }}
+          MOTION_SCENES: ${{ inputs.motion_scenes || '3' }}
+          # Scheduled runs stop after 2 idle minutes; a manual run keeps going.
+          IDLE_EXIT_MINUTES: ${{ github.event_name == 'schedule' && '2' || '0' }}
         run: |
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SECRET_KEY" ]; then
             echo "::error::Add SUPABASE_URL and SUPABASE_SECRET_KEY in Settings -> Secrets and variables -> Actions"
             exit 1
           fi
-          if [ "${{ inputs.task }}" = "motion-check" ]; then
+          if [ "${{ inputs.task || 'work' }}" = "motion-check" ]; then
             python -m sos_worker --motion-check
             exit $?
           fi
-          m=${{ inputs.minutes }}; [ "$m" -gt 300 ] && m=300
+          m=${{ inputs.minutes || '50' }}; [ "$m" -gt 300 ] && m=300
           timeout $(( m * 60 )) python -m sos_worker || [ $? -eq 124 ]
