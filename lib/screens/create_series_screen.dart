@@ -23,8 +23,14 @@ class _CreateSeriesScreenState extends State<CreateSeriesScreen> {
   ];
   static const _roles = ['Hero', 'Villain', 'Mysterious', 'Comic'];
 
+  static const _own = 'Write your own';
+  static const _maxGenre = 40, _maxSetting = 120, _maxPremise = 500;
+
   final _title = TextEditingController();
-  String _genre = 'Drama';
+  final _premise = TextEditingController();
+  final _ownGenre = TextEditingController();
+  final _ownSetting = TextEditingController();
+  String _genre = 'Drama'; // a preset, or _own
   String _setting = 'Izmir villa';
   final List<TextEditingController> _names = [
     TextEditingController(),
@@ -36,6 +42,9 @@ class _CreateSeriesScreenState extends State<CreateSeriesScreen> {
   @override
   void dispose() {
     _title.dispose();
+    _premise.dispose();
+    _ownGenre.dispose();
+    _ownSetting.dispose();
     for (final c in _names) {
       c.dispose();
     }
@@ -76,6 +85,12 @@ class _CreateSeriesScreenState extends State<CreateSeriesScreen> {
       _snack('A series title and at least 2 character names are required.');
       return;
     }
+    final genre = _genre == _own ? _ownGenre.text.trim() : _genre;
+    final setting = _setting == _own ? _ownSetting.text.trim() : _setting;
+    if (genre.isEmpty || setting.isEmpty) {
+      _snack('Write your own genre and setting, or pick one of the options.');
+      return;
+    }
     if (!Repo.signedIn) {
       _snack('You need to sign in to create a series.');
       return;
@@ -84,10 +99,11 @@ class _CreateSeriesScreenState extends State<CreateSeriesScreen> {
     try {
       final id = await Repo.createSeries(
         title: title,
-        genre: _genre,
-        setting: _setting,
+        genre: genre,
+        setting: setting,
         names: names,
         roles: roles,
+        premise: _premise.text,
       );
       widget.onCreated?.call();
       if (!mounted) return;
@@ -114,6 +130,25 @@ class _CreateSeriesScreenState extends State<CreateSeriesScreen> {
         ),
       );
 
+  /// The text field that appears under the chips when "Write your own" is picked.
+  Widget _ownField(
+          TextEditingController c, String label, String hint, int max) =>
+      Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: TextField(
+          controller: c,
+          autofocus: true,
+          maxLength: max,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: InputDecoration(
+            labelText: label,
+            hintText: hint,
+            border: const OutlineInputBorder(),
+            isDense: true,
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -133,32 +168,59 @@ class _CreateSeriesScreenState extends State<CreateSeriesScreen> {
               border: OutlineInputBorder(),
             ),
           ),
+          _label('Story idea (optional)'),
+          TextField(
+            controller: _premise,
+            minLines: 3,
+            maxLines: 6,
+            maxLength: _maxPremise,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(
+              hintText:
+                  'A few sentences the AI builds the season around, e.g. After her '
+                  'father dies, Emily comes home and learns the vineyard was left '
+                  'to a stranger. Her mother is hiding something.',
+              hintMaxLines: 4,
+              border: OutlineInputBorder(),
+            ),
+          ),
           _label('Genre'),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final g in _genres)
+              for (final g in [..._genres, _own])
                 ChoiceChip(
+                  avatar: g == _own ? const Icon(Icons.edit, size: 16) : null,
                   label: Text(g),
                   selected: _genre == g,
                   onSelected: (_) => setState(() => _genre = g),
                 ),
             ],
           ),
+          if (_genre == _own)
+            _ownField(_ownGenre, 'Your genre', 'e.g. Black-comedy family drama',
+                _maxGenre),
           _label('Setting'),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final s in _settings)
+              for (final s in [..._settings, _own])
                 ChoiceChip(
+                  avatar: s == _own ? const Icon(Icons.edit, size: 16) : null,
                   label: Text(s),
                   selected: _setting == s,
                   onSelected: (_) => setState(() => _setting = s),
                 ),
             ],
           ),
+          if (_setting == _own)
+            _ownField(
+                _ownSetting,
+                'Your setting',
+                'e.g. A sinking fish restaurant on the Bosphorus, 1980s Istanbul',
+                _maxSetting),
           _label('Characters (2–4)'),
           for (var i = 0; i < _names.length; i++)
             Card(
