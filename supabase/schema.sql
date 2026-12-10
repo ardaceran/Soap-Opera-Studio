@@ -21,6 +21,7 @@ create table public.series (
   title       text not null,
   genre       text not null,
   setting     text not null,
+  premise     text check (premise is null or char_length(premise) <= 500),  -- owner's story idea
   season_plan jsonb,
   created_at  timestamptz not null default now()
 );
@@ -279,11 +280,15 @@ alter publication supabase_realtime add table public.votes;
 -- Create a series, its characters and the first generation job in ONE
 --    transaction, so a failure never leaves a half-saved series.
 create or replace function public.create_series(
-  p_title text, p_genre text, p_setting text, p_characters jsonb)
+  p_title text, p_genre text, p_setting text, p_characters jsonb,
+  p_premise text default null)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
   sid uuid;
   n   int := jsonb_array_length(coalesce(p_characters, '[]'::jsonb));
+  g   text := trim(coalesce(p_genre, ''));
+  s   text := trim(coalesce(p_setting, ''));
+  pr  text := nullif(trim(coalesce(p_premise, '')), '');
 begin
   if auth.uid() is null then
     raise exception 'Not signed in';
@@ -291,12 +296,21 @@ begin
   if coalesce(trim(p_title), '') = '' then
     raise exception 'A series title is required';
   end if;
+  if g = '' or char_length(g) > 40 then
+    raise exception 'The genre must be 1 to 40 characters';
+  end if;
+  if s = '' or char_length(s) > 120 then
+    raise exception 'The setting must be 1 to 120 characters';
+  end if;
+  if pr is not null and char_length(pr) > 500 then
+    raise exception 'The story idea can be at most 500 characters';
+  end if;
   if n < 2 or n > 4 then
     raise exception 'A series needs 2 to 4 characters';
   end if;
 
-  insert into public.series (owner_id, title, genre, setting)
-  values (auth.uid(), trim(p_title), p_genre, p_setting)
+  insert into public.series (owner_id, title, genre, setting, premise)
+  values (auth.uid(), trim(p_title), g, s, pr)
   returning id into sid;
 
   insert into public.characters (series_id, name, role)
@@ -308,8 +322,8 @@ begin
 
   return sid;
 end $$;
-revoke all on function public.create_series(text, text, text, jsonb) from public, anon;
-grant execute on function public.create_series(text, text, text, jsonb) to authenticated;
+revoke all on function public.create_series(text, text, text, jsonb, text) from public, anon;
+grant execute on function public.create_series(text, text, text, jsonb, text) to authenticated;
 
 -- Owner adds an episode by hand (scenes + optional poll); the worker uses the same shape.
 create or replace function public.add_episode(

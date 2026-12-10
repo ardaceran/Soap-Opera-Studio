@@ -98,10 +98,14 @@ class Db:
 
     # ------------------------------------------------------------------ story
     def get_series(self, series_id: str) -> dict:
-        rows = self._get(
-            f"/series?id=eq.{series_id}"
-            "&select=id,title,genre,setting,season_plan,characters(id,name,role,description)"
-        )
+        cols = "id,title,genre,setting,premise,season_plan,characters(id,name,role,description)"
+        try:
+            rows = self._get(f"/series?id=eq.{series_id}&select={cols}")
+        except http.HttpError as e:
+            if "premise" not in str(e):
+                raise
+            # Database without SQL 011 yet: same series, no story idea.
+            rows = self._get(f"/series?id=eq.{series_id}&select={cols.replace('premise,', '')}")
         if not rows:
             raise LookupError(f"series {series_id} not found")
         return rows[0]

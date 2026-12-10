@@ -223,10 +223,12 @@ class Repo {
     required String setting,
     required List<String> names,
     required List<String> roles,
+    String? premise,
   }) async {
     if (_db.auth.currentUser == null) {
       throw Exception('You need to sign in first.');
     }
+    final idea = premise?.trim() ?? '';
     final id = await _db.rpc('create_series', params: {
       'p_title': title,
       'p_genre': genre,
@@ -235,6 +237,8 @@ class Repo {
         for (var i = 0; i < names.length; i++)
           {'name': names[i], 'role': roles[i]},
       ],
+      // Sent only when written, so the call also works before SQL 011 is run.
+      if (idea.isNotEmpty) 'p_premise': idea,
     });
     return id as String;
   }
