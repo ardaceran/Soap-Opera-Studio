@@ -1,0 +1,11 @@
+{
+  "voice": "athena",
+  "lines": {
+    "s1": "This is Soap Opera Studio: short drama series, written and filmed by AI.",
+    "s2": "Create a series with a title, a genre, a setting and two to four characters, or type your own story idea.",
+    "s3": "Gemini writes the season. Cloudflare AI paints every scene and voices the characters. FFmpeg cuts the video.",
+    "s5": "Every episode ends on a cliffhanger. Viewers vote, and the winning option is written into the next episode.",
+    "s6": "Twelve episodes so far, made on free tiers only, for zero dollars. On Android and on the web.",
+    "s7": "Write a series. The AI films it. The audience decides."
+  }
+}
