@@ -1,0 +1,32 @@
+# Turns tools/narration.json into MP3 voice-over lines with Cloudflare Workers AI
+# and publishes them as the "narration" release (used for the demo video).
+# Actions tab -> "Make narration" -> Run workflow. Needs the Cloudflare secrets.
+name: Make narration
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  narrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Speak the lines
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: python tools/narrate.py
+      - name: Publish as the "narration" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete narration --yes --cleanup-tag || true
+          gh release create narration narration/*.mp3 --title "Demo video narration" \
+            --notes "Voice-over lines from tools/narration.json (Cloudflare Aura)." --latest=false
