@@ -1,8 +1,8 @@
 # Runs the generation worker on GitHub's servers, so nobody needs Docker on a laptop.
-# Automatic: with the repository variable AUTO_WORKER = true the worker is always on.
-# Each run listens to the queue for 55 minutes (new series, next episodes, closed votes)
-# and starts the next run before it ends; a 10-minute schedule restarts the chain if it
-# ever breaks. By hand: Actions tab -> "Run worker" -> Run workflow.
+# Automatic: the database starts this workflow itself (supabase/012_auto_worker.sql)
+# the moment the app puts work in the queue (a new series, the next episode after a
+# vote), and a check every minute catches votes whose time is up. The worker stops a
+# few minutes after the queue is empty. By hand (tests only): Actions -> Run workflow.
 #
 # Keys come from the repository's GitHub Secrets (Settings -> Secrets and variables ->
 # Actions). They are never shown in the logs. Needed: SUPABASE_URL, SUPABASE_SECRET_KEY.
@@ -13,10 +13,6 @@
 name: Run worker
 
 on:
-  # Runs by itself every 10 minutes: picks up new series, episodes and closed
-  # votes, works until the queue is empty, then stops. Nobody has to press a button.
-  schedule:
-    - cron: "*/10 * * * *"
   workflow_dispatch:
     inputs:
       minutes:
@@ -38,6 +34,9 @@ on:
       motion_scenes:
         description: "Key scenes per episode as real moving video (fal.ai Kling AI Avatar, needs FAL_KEY, ~$0.06/s). 0 = stills only"
         default: "3"
+      idle_exit:
+        description: "Stop after this many minutes with an empty queue (0 = run all the minutes)"
+        default: "0"
       task:
         description: "work = make episodes; motion-check = one short moving test clip only (a few cents)"
         type: choice
@@ -48,14 +47,9 @@ concurrency: worker   # never two workers at once (a new run waits for the curre
 
 permissions:
   contents: read
-  actions: write   # to start the next run (keeps the worker on)
 
 jobs:
   worker:
-    # The 10-minute schedule only runs where it was switched on: repository
-    # variable AUTO_WORKER = true (Settings -> Secrets and variables -> Actions ->
-    # Variables). Pressing "Run workflow" always works.
-    if: github.event_name != 'schedule' || vars.AUTO_WORKER == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 310
     steps:
@@ -82,8 +76,8 @@ jobs:
           POLL_MINUTES: ${{ inputs.poll_minutes || vars.POLL_MINUTES }}
           MEDIA_PROVIDER: ${{ inputs.images || 'cloudflare' }}
           MOTION_SCENES: ${{ inputs.motion_scenes || '3' }}
-          # Always on: the worker keeps listening to the queue for its whole run.
-          IDLE_EXIT_MINUTES: "0"
+          # Started by the database: stop a few minutes after the queue is empty.
+          IDLE_EXIT_MINUTES: ${{ inputs.idle_exit || '0' }}
         run: |
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SECRET_KEY" ]; then
             echo "::error::Add SUPABASE_URL and SUPABASE_SECRET_KEY in Settings -> Secrets and variables -> Actions"
@@ -95,11 +89,3 @@ jobs:
           fi
           m=${{ inputs.minutes || '55' }}; [ "$m" -gt 300 ] && m=300
           timeout $(( m * 60 )) python -m sos_worker || [ $? -eq 124 ]
-      # With AUTO_WORKER = true the worker never really stops: before this run ends
-      # it starts the next one, so new series are picked up within seconds. If the
-      # chain ever breaks (a crash), the 10-minute schedule starts it again.
-      - name: Keep the worker on (start the next run)
-        if: success() && vars.AUTO_WORKER == 'true' && (inputs.task || 'work') == 'work'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run worker.yml --repo "${{ github.repository }}" --ref "${{ github.ref_name }}"
