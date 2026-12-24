@@ -62,6 +62,19 @@ Setting: {_clean(series['setting'], 120)}
 Characters:
 {_cast(series)}
 {_idea(series)}
+The idea is often just one or two sentences. That is the starting point, not the whole
+story: your job is to turn it into real drama. Do not just retell the idea. Decide:
+- the past: what happened between these people before the story starts that still hurts;
+- for each character, what they want now and what they hide from the others. The wants
+  must collide, so that nobody can win without someone else losing something;
+- 2 or 3 secrets, each able to change how the viewer sees someone. Spread them over the
+  season: every episode reveals or nearly reveals one and makes things worse;
+- a clock: a reason it all has to come out now (a date, a guest, a letter, a deadline).
+Keep it human and believable: family, love, money, pride, guilt, a lie told to protect
+someone. The villain has a reason we can understand. Fit the genre: a comedy gets its
+drama from embarrassment and misunderstandings, a romance from what is left unsaid. Do
+not turn every idea into a thriller, and avoid the first cliche that comes to mind.
+
 This is short vertical video: whatever the genre (drama is fine), every episode needs
 moments people can SEE, not only conversations: an action (a chase, a storm, a fight,
 a car leaving at night) or a strong visible emotion (someone breaking down in tears,
@@ -77,6 +90,9 @@ architecture, materials, colours, furniture, windows, light.
 
 Return JSON:
 {{"logline": "one sentence",
+  "backstory": "2-3 sentences: what happened before that still hurts",
+  "wants": {{"<character name>": "what they want and what they hide", ...}},
+  "secrets": ["secret and the episode that reveals it", ...],
   "visual_style": "one sentence",
   "looks": {{"<character name>": "how they look", ...}},
   "sets": {{"<short set name>": "fixed description of the place", ...}},
@@ -115,6 +131,18 @@ Opening of the season (very important for episode 1):
   the story calmly: who the lead character is, what happened that brings them here now,
   how they arrive, the place, and how the characters are related.
 - Only after that does the conflict begin; build to the cliffhanger at the end."""
+    wants = "\n".join(f"- {k}: {v}" for k, v in (plan.get("wants") or {}).items())
+    secrets = "\n".join(f"- {x}" for x in plan.get("secrets") or [])
+    drama = ""
+    if plan.get("backstory") or wants or secrets:
+        drama = f"""
+Under the surface (for you, the writer; let it show in what people do and avoid saying,
+never explain it to the viewer, and reveal a secret only when its episode comes):
+Past: {plan.get("backstory") or "-"}
+{wants}
+Secrets:
+{secrets or "-"}
+"""
     return f"""Write episode {number}.
 
 Series: {_clean(series['title'], 120)} ({_clean(series['genre'], 40)}), set in {_clean(series['setting'], 120)}.
@@ -125,7 +153,7 @@ Characters:
 {sets_block}
 Story so far:
 {story_so_far}
-{last}{vote}{opening}
+{drama}{last}{vote}{opening}
 Continuity (very important):
 - This is the SAME story with the SAME people: never contradict earlier episodes.
 - Keep where each character is, what they know and what happened to them; a fact
@@ -137,6 +165,11 @@ Rules:
   with visual beats told by the Narrator in one short sentence (max 15 words) while the
   picture shows it: a physical action or a visible emotion. At least a third of the
   scenes are such beats. No long conversations, no speeches.
+- Every scene changes something: we learn a thing, someone gains or loses, or a feeling
+  turns. Around the middle something happens that nobody on screen expected.
+- People rarely say what they really feel: they dodge, joke, change the subject, go
+  quiet. Use concrete everyday details (a ring in a drawer, a chair left empty) instead
+  of big statements. Lines sound like real people talking.
 - "speaker" is one of: {names}, Narrator.
 - "shot" is one of: {", ".join(SHOTS)}. Vary it like a TV editor: never the same shot
   twice in a row, open with an establishing shot, use close-ups for strong emotions.
@@ -185,7 +218,13 @@ def validate_plan(plan: dict) -> dict:
         raise StoryError("season plan has no episodes")
     looks = plan.get("looks") if isinstance(plan.get("looks"), dict) else {}
     sets = plan.get("sets") if isinstance(plan.get("sets"), dict) else {}
+    wants = plan.get("wants") if isinstance(plan.get("wants"), dict) else {}
+    secrets = plan.get("secrets") if isinstance(plan.get("secrets"), list) else []
     return {
+        "backstory": " ".join(str(plan.get("backstory") or "").split())[:600],
+        "wants": {str(k)[:60]: " ".join(str(v).split())[:300]
+                  for k, v in list(wants.items())[:4] if str(v).strip()},
+        "secrets": [" ".join(str(x).split())[:300] for x in secrets[:4] if str(x).strip()],
         "logline": str(plan.get("logline", ""))[:300],
         "visual_style": " ".join(str(plan.get("visual_style", "")).split())[:300],
         "looks": {str(k)[:60]: " ".join(str(v).split())[:300]
