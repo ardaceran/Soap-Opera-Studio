@@ -14,7 +14,7 @@
 --        values ('github_repo', '<owner>/Soap-Opera-Studio')
 --        on conflict (key) do update set value = excluded.value;
 -- Optional settings: workflow (worker.yml), ref (main), quality (full|test),
--- images (cloudflare|auto), motion_scenes (3), poll_minutes (empty = 24 hours).
+-- images (cloudflare|auto), motion_scenes (2), poll_minutes (empty = 24 hours).
 -- Safe to run again.
 
 create extension if not exists pg_net with schema extensions;
@@ -78,7 +78,7 @@ begin
     'task',          'work',
     'quality',       coalesce(conf ->> 'quality', 'full'),
     'images',        coalesce(conf ->> 'images', 'cloudflare'),
-    'motion_scenes', coalesce(conf ->> 'motion_scenes', '3'));
+    'motion_scenes', coalesce(conf ->> 'motion_scenes', '2'));
   if coalesce(conf ->> 'poll_minutes', '') <> '' then
     ins := ins || jsonb_build_object('poll_minutes', conf ->> 'poll_minutes');
   end if;

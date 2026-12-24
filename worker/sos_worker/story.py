@@ -8,7 +8,8 @@ SYSTEM = (
 )
 
 MIN_SCENES, MAX_SCENES = 8, 20
-MAX_KEY_SCENES = 3   # scenes that become real moving video
+MAX_KEY_SCENES = 2   # scenes that become real moving video
+MIN_BUILD_UP = 3     # stills that build the tension before a moving scene
 
 # Shot types the writer picks from; the picture prompt turns each into framing words.
 SHOTS = ["establishing", "wide", "medium", "close-up", "over-the-shoulder",
@@ -142,24 +143,39 @@ Rules:
 - "visual" describes the still image: name EVERY person who is visible (only people
   from the cast) and nobody else, at most two people; for each one say where they are
   and what their body is doing (e.g. "Emily by the window, arms crossed; Daniel behind
-  the desk, leaning forward"); place, light, mood. People keep a natural distance and
+  the desk, leaning forward"); place, light, mood. Every still is a held moment, like
+  an actor between two movements: standing, sitting, kneeling, holding something,
+  looking. Never write jumping, lunging, spinning, falling, shielding eyes or any pose
+  frozen in mid-air; show a shock with the face, not with the body. Put ONE person in
+  the frame in most scenes (the other one is heard, not seen); at most 3 scenes in the
+  episode show two people. People keep a natural distance and
   never hug, touch or link arms unless the line is about exactly that. Body language
   matches the mood of the line (an argument looks tense, not friendly). No text.
-- Narrator beats show the moment itself: who moves and how (running through the rain,
-  slamming a door, a car speeding away) or what the face and body show (Emily breaks
-  down in tears, close-up). Other Narrator scenes show the place, the weather or an
-  object.{set_rule}
+- Narrator beats show what the face and body tell (Emily alone at the table, eyes wet),
+  the place, the weather or an object that matters.
+- Each picture follows from the one before: same outfit, same objects, same light, and
+  a clear reason why the person is now where they are.{set_rule}
 - End with a cliffhanger and give 3 short options for what happens next (viewers vote on them).
-- Mark 2 or 3 key scenes with "key": true: the moments where movement carries the
-  meaning. That can be an action (running, fighting, driving, fire, storm, breaking
-  something) or a strong visible emotion (crying, collapsing, a slap, tearing a letter),
-  whatever fits this story; one of them is the final cliffhanger. Write key scenes as
-  Narrator beats that describe the movement. They become real moving video; all other
-  scenes are stills, so never mark a scene where someone only talks.
+- Moving scenes: mark 1 or 2 scenes with "key": true. Only these become real video, so
+  they are the release of a tension the stills have built:
+  1. BUILD: at least {MIN_BUILD_UP} still scenes in a row before it raise one question or
+     threat step by step (each picture a little closer, darker or more urgent).
+  2. RELEASE: the moving scene is the instant that tension breaks: the one thing the
+     viewer was waiting for or dreading. If the story would lose nothing by showing it
+     as a still, do not mark it.
+  3. LANDING: the next still shows the result in the same place, with the same person,
+     outfit and light, so the cut back to a picture feels natural.
+  A moving scene is a Narrator beat with exactly ONE person, in a wide or medium shot,
+  in the same set as the scene before it, and it is never one of the first 4 scenes.
+  Its "visual" is the moment just BEFORE the movement (a still pose the movement can
+  start from). Its "motion" is the movement itself: one short sentence, one simple
+  action one body can do in 4 seconds, with a clear start and end. No doors, vehicles
+  or objects moving by themselves, no turning around, no two actions in a row, nobody
+  only talking. The final cliffhanger is a strong still unless it truly needs movement.
 
 Return JSON:
 {{"title": "...", "summary": "2 sentences for the series bible",
-  "scenes": [{{"speaker": "...", "line": "...", "shot": "...", "set": "...", "visual": "...", "key": false}}],
+  "scenes": [{{"speaker": "...", "line": "...", "shot": "...", "set": "...", "visual": "...", "key": false, "motion": ""}}],
   "poll_options": ["...", "...", "..."]}}"""
 
 
@@ -192,6 +208,7 @@ def validate_episode(ep: dict, character_names: list, set_names=None) -> dict:
     allowed["narrator"] = "Narrator"
     scenes = []
     keys = 0
+    since_key = 0        # stills since the start or the last moving scene
     for s in ep.get("scenes") or []:
         line = " ".join(str(s.get("line", "")).split())[:MAX_LINE]
         if not line:
@@ -204,9 +221,21 @@ def validate_episode(ep: dict, character_names: list, set_names=None) -> dict:
         # The set travels at the end of the visual text ("... [set: Kitchen]").
         name = sets.get(" ".join(str(s.get("set", "")).split()).lower())
         tag = f" [set: {name}]" if name else ""
-        # Key scenes (become moving video) are marked inside the visual text too.
-        key = " [key]" if s.get("key") is True and keys < MAX_KEY_SCENES else ""
+        # Key scenes (become moving video) are marked inside the visual text too, with
+        # their one movement: "[key: Nora runs to the door]". Checked here because the
+        # writer does not always follow the rules: one person at most, a Narrator beat,
+        # and enough stills before it to build the tension.
+        low = visual.lower()
+        people = sum(1 for n in character_names if n.lower() in low
+                     or (n.split() and n.lower().split()[0] in low.split()))
+        key = ""
+        if (s.get("key") is True and keys < MAX_KEY_SCENES and speaker == "Narrator"
+                and people <= 1 and since_key >= MIN_BUILD_UP):
+            motion = " ".join(str(s.get("motion") or "").split())
+            motion = motion.replace("[", "(").replace("]", ")")[:200]
+            key = f" [key: {motion}]" if motion else " [key]"
         keys += bool(key)
+        since_key = 0 if key else since_key + 1
         scenes.append({
             "dialogue": f"{speaker}: {line}",
             # The shot travels inside the visual text ("Close-up: ..."): no schema change.

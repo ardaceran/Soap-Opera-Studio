@@ -54,7 +54,11 @@ CAPTION_SPACE = "keep the bottom third of the frame calm and darker"
 SET_TAG = re.compile(r"\s*\[set:\s*([^\]]+)\]\s*$", re.I)
 
 
-KEY_TAG = re.compile(r"\s*\[key\]", re.I)
+KEY_TAG = re.compile(r"\s*\[key(?::\s*([^\]]*))?\]", re.I)
+
+# Said in every picture prompt with people: stills must look like a held moment.
+POSE = ("Believable everyday body language: a calm held pose, feet on the floor, normal "
+        "anatomy and hands; nobody jumps, climbs or stands on furniture.")
 
 
 def split_key(visual: str):
@@ -62,6 +66,13 @@ def split_key(visual: str):
     Key scenes (the reveal, the strongest emotion, the cliffhanger) become real video."""
     text = visual or ""
     return KEY_TAG.sub("", text).strip(), bool(KEY_TAG.search(text))
+
+
+def key_motion(visual: str) -> str:
+    """The one movement of a key scene: '... [key: Nora runs to the door]' -> 'Nora runs ...'.
+    The still shows the moment before it; the clip plays it."""
+    m = KEY_TAG.search(visual or "")
+    return (m.group(1) or "").strip() if m else ""
 
 
 def split_set(visual: str):
@@ -105,7 +116,19 @@ def people_in(text: str, speaker: str, series: dict) -> list:
     """Characters named in the scene description (the speaker counts when they are not
     the narrator and the shot shows people)."""
     low = (text or "").lower()
-    out = [c for c in series.get("characters") or [] if c["name"].lower() in low]
+    cast = series.get("characters") or []
+    firsts = [c["name"].lower().split()[0] for c in cast if c["name"].split()]
+
+    def named(c):
+        name = c["name"].lower()
+        if name in low:
+            return True
+        # "Nora runs" also means Nora Hale, when no one else is called Nora.
+        first = name.split()[0] if name.split() else ""
+        return (len(first) > 2 and firsts.count(first) == 1
+                and re.search(rf"\b{re.escape(first)}\b", low) is not None)
+
+    out = [c for c in cast if named(c)]
     if not out and speaker and speaker != "Narrator":
         out = [c for c in series.get("characters") or [] if c["name"] == speaker]
     return out
@@ -138,9 +161,10 @@ def _is_flagged(text: str) -> bool:
 
 def character_prompt(c: dict, series: dict) -> str:
     desc = c.get("description") or ""
-    return (f"Head-and-shoulders portrait of {c['name']}, {c.get('role') or 'a character'} "
+    return (f"Chest-up portrait of {c['name']}, {c.get('role') or 'a character'} "
             f"in a {series['genre']} series set in {series['setting']}. {desc}. "
-            f"Looking at the camera, neutral expression, plain background. {STYLE}")
+            f"Looking at the camera, neutral expression, face large, sharp and evenly lit, "
+            f"the outfit clearly visible, plain background. {STYLE}")
 
 
 def visible_people(visual: str, speaker: str, series: dict) -> list:
@@ -160,7 +184,10 @@ def use_portrait(visual: str, speaker: str, series: dict) -> bool:
             and shown[0]["name"] == speaker)
 
 
-def scene_prompt(visual: str, speaker: str, series: dict, has_ref: bool) -> str:
+def scene_prompt(visual: str, speaker: str, series: dict, has_ref: bool,
+                 place_shown: bool = False) -> str:
+    """place_shown: a reference picture shows the place, so its text can stay short
+    (long prompts are cut, and the end of the prompt was getting lost)."""
     visual, set_name = split_set(visual)
     place = set_description(set_name, series)
     shot, text = split_shot(visual)
@@ -176,13 +203,15 @@ def scene_prompt(visual: str, speaker: str, series: dict, has_ref: bool) -> str:
             who += (" They stand apart at a natural distance, each in their own pose; "
                     "no hugging, touching or linked arms unless the text says so. "
                     "Body language fits the mood of the scene.")
+        who += " " + POSE
     else:
         who = "No people in the frame, only the place, the weather and objects."
     keep = ("Keep this person's face, hair and look exactly the same. " if has_ref else "")
     framing = FRAMING.get(shot) or "subject on the left or right third, not centred"
     plan = series.get("season_plan") or {}
     look = plan.get("visual_style") if isinstance(plan, dict) else ""
-    where = (f"Location: {set_name}, always the same place: {place}."
+    where = (f"Location: {set_name}." if place and place_shown
+             else f"Location: {set_name}, always the same place: {place}."
              if place else f"Setting: {series['setting']}.")
     return (f"{keep}{text}. {who} Framing: {framing}; {CAPTION_SPACE}. "
             f"{where}"
@@ -319,9 +348,10 @@ class FalMotion:
     @staticmethod
     def action_prompt(visual: str, line: str) -> str:
         text = split_shot(split_set(visual)[0])[1]
-        return (f"{text}. {line} The moment happens now with natural, realistic movement "
-                f"of the body and face; the camera follows it calmly. Keep every face, "
-                f"outfit and the location exactly as in the image. No new people, no text.")
+        return (f"{text}. One simple, continuous movement that starts from the pose in the "
+                f"image, at natural speed and with realistic weight. Steady camera, single "
+                f"shot, no cuts. The face, hair, outfit and place stay exactly as in the "
+                f"image. No new people or objects, no text.")
 
     def _body(self, model, image, audio, visual, speaker, line, dur):
         img = "data:image/jpeg;base64," + base64.b64encode(image).decode()
@@ -330,7 +360,8 @@ class FalMotion:
             body = {"prompt": self.action_prompt(visual, line),
                     "duration": "5" if dur <= 5 else "10",
                     "negative_prompt": "blur, distort, low quality, text, extra people, "
-                                       "deformed hands, changing face"}
+                                       "deformed hands, changing face, morphing, "
+                                       "extra limbs, scene cut, sudden camera movement"}
             if "v2.6" in model:
                 body.update(start_image_url=img, generate_audio=False)
             else:
@@ -539,7 +570,7 @@ def _cf_payload(raw: bytes, key: str) -> bytes:
     return base64.b64decode(b64)
 
 
-def shrink_jpeg(img: bytes, box: int = 448) -> bytes:
+def shrink_jpeg(img: bytes, box: int = 504) -> bytes:
     """Reference images for FLUX.2 [klein] must be smaller than 512x512."""
     with tempfile.TemporaryDirectory() as d:
         Path(d, "in.jpg").write_bytes(img)
@@ -559,29 +590,40 @@ class CloudflareImages:
         self.usd_per_image = usd_per_image
         self.width, self.height = width, height
 
-    def _run(self, prompt: str, *refs) -> bytes:
+    # Portraits are square: scaled under 512 px a square keeps a large face, a 9:16
+    # portrait was only about 250 px wide and faces drifted from scene to scene.
+    PORTRAIT = (768, 768)
+
+    def _run(self, prompt: str, *refs, size=None) -> bytes:
+        width, height = size or (self.width, self.height)
         files = {}
         for i, ref in enumerate(r for r in refs if r):
             files[f"input_image_{i}"] = (f"ref{i}.jpg", shrink_jpeg(ref), "image/jpeg")
-        body, ctype = _multipart(
-            {"prompt": prompt[:2000], "width": self.width, "height": self.height}, files)
-        try:
-            raw = http.raw("POST", self.url, self.headers, body, ctype, timeout=300)
-        except http.HttpError as e:
-            if _is_flagged(e.body):
-                raise ContentFlagged(f"Cloudflare flagged the image: {e}") from None
-            raise MediaError(f"Cloudflare image failed: {e}") from None
+        # Long prompts keep every rule; if the model refuses the length, send 2000.
+        for limit in (3000, 2000):
+            body, ctype = _multipart(
+                {"prompt": prompt[:limit], "width": width, "height": height}, files)
+            try:
+                raw = http.raw("POST", self.url, self.headers, body, ctype, timeout=300)
+                break
+            except http.HttpError as e:
+                if _is_flagged(e.body):
+                    raise ContentFlagged(f"Cloudflare flagged the image: {e}") from None
+                if e.status == 400 and limit > 2000 and len(prompt) > 2000:
+                    continue
+                raise MediaError(f"Cloudflare image failed: {e}") from None
         return _cf_payload(raw, "image")
 
     def reference(self, character: dict, series: dict):
         try:
-            return self._run(character_prompt(character, series)), self.usd_per_image
+            return (self._run(character_prompt(character, series), size=self.PORTRAIT),
+                    self.usd_per_image)
         except ContentFlagged:
             # The safety filter misfires on some descriptions: a plainer portrait prompt.
             plain = (f"Friendly head-and-shoulders portrait photo of an adult, "
                      f"{character.get('role') or 'a character'}, in {series['setting']}. "
                      f"Fully clothed, smiling, plain background. {STYLE}")
-            return self._run(plain), self.usd_per_image
+            return self._run(plain, size=self.PORTRAIT), self.usd_per_image
 
     def set_reference(self, name: str, description: str, series: dict):
         """Reference picture of a recurring place, made once per series."""
@@ -597,6 +639,7 @@ class CloudflareImages:
         ref = the speaker's portrait when people is not given, set_ref = the place's
         reference picture (keeps the background). At most 4 pictures in total."""
         base = scene_prompt(visual, speaker, series, False)
+        short = scene_prompt(visual, speaker, series, False, place_shown=True)
         place = ("keep the place exactly the same: same architecture, walls, furniture, "
                  "windows and colours; only the camera angle may change")
         if people is None and ref:
@@ -611,12 +654,12 @@ class CloudflareImages:
         if people and set_ref:
             tries.append((f"{faces(people)} Image {len(people)} shows the location: {place}. "
                           f"Do not copy the portraits as they are: pose the people naturally "
-                          f"in the scene. {base}", [p for _, p in people] + [set_ref]))
+                          f"in the scene. {short}", [p for _, p in people] + [set_ref]))
         if people:
             tries.append((f"{faces(people)} Pose them naturally in the scene. {base}",
                           [p for _, p in people]))
         if set_ref:
-            tries.append((f"Image 0 shows the location: {place}. {base}", [set_ref]))
+            tries.append((f"Image 0 shows the location: {place}. {short}", [set_ref]))
         tries.append((base, []))
         for prompt, refs in tries:
             try:

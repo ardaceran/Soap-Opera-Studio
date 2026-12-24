@@ -32,24 +32,40 @@ class KeyTagTest(unittest.TestCase):
         self.assertIn('"key": true', story.episode_prompt(
             {"title": "t", "genre": "g", "setting": "s", "characters": []}, 1, [], None))
         raw = {"title": "t", "poll_options": ["a", "b"], "scenes": [
-            {"speaker": "Emily", "line": f"Line {i}", "shot": "close-up",
-             "visual": "Emily", "key": True} for i in range(10)]}
+            {"speaker": "Narrator", "line": f"Line {i}", "shot": "medium", "visual": "Emily",
+             "key": True, "motion": "Emily runs [out]"} for i in range(12)]}
         ep = story.validate_episode(raw, ["Emily"])
-        self.assertEqual(sum("[key]" in s["visual"] for s in ep["scenes"]),
-                         story.MAX_KEY_SCENES)
+        marked = [i for i, s in enumerate(ep["scenes"]) if "[key" in s["visual"]]
+        self.assertEqual(marked, [3, 7])       # three stills build up to each one
+        self.assertIn("[key: Emily runs (out)]", ep["scenes"][3]["visual"])
+
+    def test_talking_or_two_person_scenes_are_never_moving(self):
+        def ep(speaker, visual):
+            still = {"speaker": "Narrator", "line": "x", "shot": "wide", "visual": "rain"}
+            hot = {"speaker": speaker, "line": "y", "shot": "medium", "visual": visual,
+                   "key": True, "motion": "m"}
+            raw = {"title": "t", "poll_options": ["a", "b"], "scenes": [still] * 8 + [hot]}
+            return story.validate_episode(raw, ["Emily Hart", "Daniel Moss"])["scenes"][-1]["visual"]
+        self.assertNotIn("[key", ep("Emily Hart", "Emily Hart"))
+        self.assertNotIn("[key", ep("Narrator", "Emily Hart and Daniel Moss"))
+        self.assertIn("[key: m]", ep("Narrator", "Emily Hart at the door"))
+
+    def test_movement_is_separate_from_the_still(self):
+        v = "Wide: Emily at the door [key: Emily runs out] [set: Hall]"
+        self.assertEqual(media.split_key(v), ("Wide: Emily at the door [set: Hall]", True))
+        self.assertEqual(media.key_motion(v), "Emily runs out")
+        self.assertEqual(media.key_motion("Wide: x [key]"), "")
 
     def test_marked_scenes_win(self):
         sc = [scene(1), scene(2, visual="Close-up: Emily [key]"), scene(3)]
         self.assertEqual(key_scenes(sc, 3), {"sc2"})
 
-    def test_fallback_is_cliffhanger_plus_narrator_action_beats(self):
-        sc = [scene(1, "Narrator: Emily runs.", "Wide: Emily runs through the rain"),
-              scene(2, visual="Close-up: Emily"),
-              scene(3, "Narrator: A car speeds off.", "Medium: a car speeds off"),
-              scene(4, "Narrator: The house.", "Establishing: the house"),
-              scene(5)]
-        self.assertEqual(key_scenes(sc, 3), {"sc5", "sc3", "sc1"})
-        self.assertEqual(key_scenes(sc, 1), {"sc5"})
+    def test_fallback_is_one_narrator_beat_after_the_opening(self):
+        beat = ("Narrator: Emily runs.", "Wide: Emily runs through the rain")
+        sc = [scene(1, *beat), scene(2), scene(3), scene(4), scene(5, *beat), scene(6),
+              scene(7, "Narrator: The house.", "Establishing: the house"), scene(8)]
+        self.assertEqual(key_scenes(sc, 2), {"sc5"})
+        self.assertEqual(key_scenes(sc[:4], 2), set())   # nothing fits: stills only
         self.assertEqual(key_scenes(sc, 0), set())
 
 

@@ -24,11 +24,28 @@ def form_fields(body: bytes, ctype: str) -> dict:
 
 
 class CloudflareImagesTest(unittest.TestCase):
+    def test_too_long_prompt_is_sent_again_shorter(self):
+        from unittest import mock
+        from sos_worker import http, media
+        sizes = []
+
+        def raw(method, url, headers, body, ctype, timeout=0):
+            sizes.append(len(body))
+            if len(sizes) == 1:
+                raise http.HttpError(400, "prompt too long")
+            return b"x"
+
+        img = media.CloudflareImages("a", "t", "m", 0.0)
+        with mock.patch.object(http, "raw", side_effect=raw), \
+                mock.patch.object(media, "_cf_payload", return_value=b"JPG"):
+            self.assertEqual(img._run("p" * 2600), b"JPG")
+        self.assertEqual(sizes[0] - sizes[1], 600)
+
     def setUp(self):
         self.cf = media.CloudflareImages("acc", "tok", "@cf/black-forest-labs/flux-2-klein-4b",
                                          0.001)
 
-    def test_portrait_request_is_vertical_multipart(self):
+    def test_portrait_request_is_square_multipart(self):
         img = base64.b64encode(b"JPEGDATA").decode()
         reply = json.dumps({"result": {"image": img}, "success": True}).encode()
         with mock.patch.object(http, "raw", return_value=reply) as req:
@@ -39,7 +56,7 @@ class CloudflareImagesTest(unittest.TestCase):
                               "@cf/black-forest-labs/flux-2-klein-4b")
         self.assertEqual(headers["Authorization"], "Bearer tok")
         f = form_fields(body, ctype)
-        self.assertEqual((f["width"], f["height"]), (b"576", b"1024"))
+        self.assertEqual((f["width"], f["height"]), (b"768", b"768"))
         self.assertIn(b"Defne", f["prompt"])
         self.assertNotIn("input_image_0", f)
 
