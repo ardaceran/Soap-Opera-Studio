@@ -15,6 +15,7 @@ FPS = 30
 PAD = 0.35          # seconds of silence after each line
 TITLE_SECS = 2.5
 VOTE_SECS = 5.0
+CLIP_SECS = 5.0     # a moving scene plays at least this long (if the clip is that long)
 
 
 class VideoError(Exception):
@@ -129,6 +130,9 @@ def assemble(work: Path, scenes: list, title: str, number: int, options: list,
                       [("Title", f"Episode {number}\\N{_esc(title)}")], darken=True)]
     for i, s in enumerate(scenes, start=1):
         secs = duration(work / s["audio"]) + PAD
+        if s.get("clip"):
+            # Let the movement finish: a short line must not cut the clip in the middle.
+            secs = max(secs, min(duration(work / s["clip"]), CLIP_SECS))
         lines = [("Caption", _esc(s["line"]))]
         if s.get("speaker") and s["speaker"] != "Narrator":
             lines.append(("Speaker", _esc(s["speaker"])))

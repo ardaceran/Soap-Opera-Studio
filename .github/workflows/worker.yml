@@ -33,7 +33,7 @@ on:
         default: cloudflare
       motion_scenes:
         description: "Key scenes per episode as real moving video (fal.ai Kling AI Avatar, needs FAL_KEY, ~$0.06/s). 0 = stills only"
-        default: "3"
+        default: "2"
       idle_exit:
         description: "Stop after this many minutes with an empty queue (0 = run all the minutes)"
         default: "0"
@@ -75,7 +75,7 @@ jobs:
           MEDIA_MAX_SCENES: ${{ (inputs.quality || 'full') == 'full' && '0' || '3' }}
           POLL_MINUTES: ${{ inputs.poll_minutes || vars.POLL_MINUTES }}
           MEDIA_PROVIDER: ${{ inputs.images || 'cloudflare' }}
-          MOTION_SCENES: ${{ inputs.motion_scenes || '3' }}
+          MOTION_SCENES: ${{ inputs.motion_scenes || '2' }}
           # Started by the database: stop a few minutes after the queue is empty.
           IDLE_EXIT_MINUTES: ${{ inputs.idle_exit || '0' }}
         run: |

@@ -144,6 +144,7 @@ class Pipeline:
                 speaker, line = split_dialogue(s.get("dialogue") or "")
                 c = chars.get(speaker)
                 visual = media.split_key(s.get("visual_prompt") or "")[0]
+                movement = media.key_motion(s.get("visual_prompt") or "")
                 ref = (self._portrait_ref(c, portraits)
                        if c and media.use_portrait(visual, speaker, series)
                        else None)
@@ -181,7 +182,8 @@ class Pipeline:
                 if s["id"] in keys:
                     try:
                         secs = video.duration(work / part["audio"]) + video.PAD
-                        clip, usd = self.motion.animate(img, mp3, visual, speaker, line, secs)
+                        clip, usd = self.motion.animate(img, mp3, movement or visual,
+                                                        speaker, line, secs)
                         cost += usd
                         (work / f"clip{n}.mp4").write_bytes(clip)
                         part["clip"] = f"clip{n}.mp4"
@@ -284,24 +286,20 @@ def _iso(t) -> str:
 
 
 def key_scenes(scenes: list, limit: int) -> set:
-    """Ids of the scenes that become moving video: those the script marked [key];
-    if none is marked (older scripts), the last scene (the cliffhanger) and the
-    last Narrator beats with people in them (wide, medium or close-up)."""
+    """Ids of the scenes that become moving video: those the script marked [key].
+    If none is marked: at most one, the last Narrator beat (wide, medium or close-up)
+    after the opening. Never a scene only because it is the last one."""
     if limit <= 0 or not scenes:
         return set()
     marked = [s["id"] for s in scenes if media.split_key(s.get("visual_prompt") or "")[1]]
     if marked:
         return set(marked[:limit])
-    picks = [scenes[-1]["id"]]
-    # Unmarked (older) scripts: Narrator beats (an action or an emotion) move best.
-    for s in reversed(scenes[:-1]):
-        if len(picks) >= limit:
-            break
+    for s in reversed(scenes[4:]):
         shot = media.split_shot(s.get("visual_prompt") or "")[0]
         speaker = split_dialogue(s.get("dialogue") or "")[0]
         if speaker == "Narrator" and shot in ("wide", "medium", "close-up"):
-            picks.append(s["id"])
-    return set(picks)
+            return {s["id"]}
+    return set()
 
 
 def split_dialogue(dialogue: str):
