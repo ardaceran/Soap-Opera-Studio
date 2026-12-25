@@ -24,7 +24,7 @@ class _CreateSeriesScreenState extends State<CreateSeriesScreen> {
   static const _roles = ['Hero', 'Villain', 'Mysterious', 'Comic'];
 
   static const _own = 'Write your own';
-  static const _maxGenre = 40, _maxSetting = 120, _maxPremise = 500;
+  static const _maxGenre = 40, _maxSetting = 120, _maxPremise = 500, _maxRole = 120;
 
   final _title = TextEditingController();
   final _premise = TextEditingController();
@@ -36,7 +36,11 @@ class _CreateSeriesScreenState extends State<CreateSeriesScreen> {
     TextEditingController(),
     TextEditingController(),
   ];
-  final List<String> _charRoles = ['Hero', 'Mysterious'];
+  final List<String> _charRoles = ['Hero', 'Mysterious']; // a preset, or _own
+  final List<TextEditingController> _ownRoles = [
+    TextEditingController(),
+    TextEditingController(),
+  ];
   bool _saving = false;
 
   @override
@@ -45,7 +49,7 @@ class _CreateSeriesScreenState extends State<CreateSeriesScreen> {
     _premise.dispose();
     _ownGenre.dispose();
     _ownSetting.dispose();
-    for (final c in _names) {
+    for (final c in [..._names, ..._ownRoles]) {
       c.dispose();
     }
     super.dispose();
@@ -55,6 +59,7 @@ class _CreateSeriesScreenState extends State<CreateSeriesScreen> {
     setState(() {
       _names.add(TextEditingController());
       _charRoles.add('Villain');
+      _ownRoles.add(TextEditingController());
     });
   }
 
@@ -63,6 +68,8 @@ class _CreateSeriesScreenState extends State<CreateSeriesScreen> {
       _names[i].dispose();
       _names.removeAt(i);
       _charRoles.removeAt(i);
+      _ownRoles[i].dispose();
+      _ownRoles.removeAt(i);
     });
   }
 
@@ -77,7 +84,7 @@ class _CreateSeriesScreenState extends State<CreateSeriesScreen> {
       final n = _names[i].text.trim();
       if (n.isNotEmpty) {
         names.add(n);
-        roles.add(_charRoles[i]);
+        roles.add(_charRoles[i] == _own ? _ownRoles[i].text.trim() : _charRoles[i]);
       }
     }
     final title = _title.text.trim();
@@ -89,6 +96,10 @@ class _CreateSeriesScreenState extends State<CreateSeriesScreen> {
     final setting = _setting == _own ? _ownSetting.text.trim() : _setting;
     if (genre.isEmpty || setting.isEmpty) {
       _snack('Write your own genre and setting, or pick one of the options.');
+      return;
+    }
+    if (roles.contains('')) {
+      _snack('Describe ${names[roles.indexOf('')]}, or pick one of the roles.');
       return;
     }
     if (!Repo.signedIn) {
@@ -228,7 +239,8 @@ class _CreateSeriesScreenState extends State<CreateSeriesScreen> {
               margin: const EdgeInsets.only(bottom: 10),
               child: Padding(
                 padding: const EdgeInsets.all(12),
-                child: Row(
+                child: Column(children: [
+                Row(
                   children: [
                     Expanded(
                       child: TextField(
@@ -245,8 +257,12 @@ class _CreateSeriesScreenState extends State<CreateSeriesScreen> {
                       value: _charRoles[i],
                       underline: const SizedBox.shrink(),
                       items: [
-                        for (final r in _roles)
+                        for (final r in [..._roles, _own])
                           DropdownMenuItem<String>(value: r, child: Text(r)),
+                      ],
+                      selectedItemBuilder: (_) => [
+                        for (final r in [..._roles, 'My own'])
+                          Align(alignment: Alignment.centerLeft, child: Text(r)),
                       ],
                       onChanged: (v) {
                         if (v != null) setState(() => _charRoles[i] = v);
@@ -259,6 +275,10 @@ class _CreateSeriesScreenState extends State<CreateSeriesScreen> {
                       ),
                   ],
                 ),
+                if (_charRoles[i] == _own)
+                  _ownField(_ownRoles[i], 'What are they like?',
+                      'e.g. Charming, but hiding something', _maxRole),
+                ]),
               ),
             ),
           if (_names.length < 4)

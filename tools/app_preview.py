@@ -79,6 +79,10 @@ with sync_playwright() as p:
     shot(page, "pc5_home", 7000)
     tap(page, "Create")
     shot(page, "pc6_create", 2500)
+    page.mouse.click(1010, 678)  # role of the second character
+    page.wait_for_timeout(1200)
+    tap(page, "Write your own")
+    shot(page, "pc6b_own_role", 1500)
     tap(page, "Watch")
     page.wait_for_timeout(1500)
     page.mouse.click(420, 480)  # first series
