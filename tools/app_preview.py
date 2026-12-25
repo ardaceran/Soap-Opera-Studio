@@ -60,4 +60,27 @@ with sync_playwright() as p:
     shot(page, "06_series_episodes", 2500)
     page.mouse.click(195, 640)  # an episode, as a guest: asks for an account
     shot(page, "07_guest_episode", 4000)
+
+    # The same pages in a computer window.
+    page = b.new_page(viewport={"width": 1440, "height": 860})
+    page.goto(url, wait_until="networkidle", timeout=120000)
+    shot(page, "pc1_intro", 12000)
+    page.evaluate("document.querySelector('flt-semantics-placeholder')?.click()")
+    page.wait_for_timeout(800)
+    tap(page, "Next")
+    shot(page, "pc2_film", 4000)
+    tap(page, "Next")
+    shot(page, "pc3_vote")
+    tap(page, "Start watching")
+    shot(page, "pc4_paywall")
+    tap(page, "Start with 2 episodes free")
+    page.wait_for_timeout(2000)
+    tap(page, "Look around as a guest")
+    shot(page, "pc5_home", 7000)
+    tap(page, "Create")
+    shot(page, "pc6_create", 2500)
+    tap(page, "Watch")
+    page.wait_for_timeout(1500)
+    page.mouse.click(420, 480)  # first series
+    shot(page, "pc7_series", 6000)
     b.close()

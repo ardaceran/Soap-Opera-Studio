@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data.dart';
 import '../repository.dart';
 import '../theme.dart';
+import '../widgets.dart';
 
 /// Shows the real generation jobs of a series from the `jobs` table.
 /// Refreshes every 3 seconds while the screen is open.
@@ -81,7 +82,7 @@ class _GenerationStatusScreenState extends State<GenerationStatusScreen> {
         jobs != null && jobs.isNotEmpty && jobs.every((j) => j.status == 'queued');
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
-      body: ListView(
+      body: ReadingWidth(child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Text(
@@ -132,7 +133,7 @@ class _GenerationStatusScreenState extends State<GenerationStatusScreen> {
             ),
           ],
         ],
-      ),
+      )),
     );
   }
 }

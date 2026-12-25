@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../data.dart';
 import '../repository.dart';
 import '../theme.dart';
+import '../widgets.dart';
 
 /// The series owner writes an episode by hand: title, summary, one dialogue
 /// line per scene, and an optional poll for the next episode.
@@ -99,7 +100,7 @@ class _AddEpisodeScreenState extends State<AddEpisodeScreen> {
     final names = widget.series.characters.map((c) => c.name).join(', ');
     return Scaffold(
       appBar: AppBar(title: Text('${widget.series.title} · Episode $next')),
-      body: ListView(
+      body: ReadingWidth(child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
           TextField(
@@ -226,7 +227,7 @@ class _AddEpisodeScreenState extends State<AddEpisodeScreen> {
             ),
           ),
         ],
-      ),
+      )),
     );
   }
 }

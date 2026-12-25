@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../data.dart';
 import '../repository.dart';
 import '../theme.dart';
+import '../widgets.dart';
 import 'login_screen.dart';
 import 'paywall_screen.dart';
 
@@ -70,6 +71,7 @@ class _IntroScreenState extends State<IntroScreen> {
   Widget build(BuildContext context) {
     // The last page is blush, so the controls on it turn dark.
     final ink = _page == 2 ? kVelvetDeep : kIvory;
+    final wide = isWide(context);
     return Scaffold(
       body: Stack(
         children: [
@@ -85,7 +87,7 @@ class _IntroScreenState extends State<IntroScreen> {
           SafeArea(
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 480),
+                constraints: BoxConstraints(maxWidth: wide ? 1088 : 480),
                 child: Column(
                   children: [
                     Padding(
@@ -114,9 +116,12 @@ class _IntroScreenState extends State<IntroScreen> {
                     ),
                     const Spacer(),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-                      child: SizedBox(
-                        width: double.infinity,
+                      padding: EdgeInsets.fromLTRB(24, 0, 24, wide ? 56 : 20),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        heightFactor: 1,
+                        child: SizedBox(
+                        width: wide ? 260 : double.infinity,
                         child: FilledButton(
                           style: _page == 2
                               ? FilledButton.styleFrom(
@@ -126,6 +131,7 @@ class _IntroScreenState extends State<IntroScreen> {
                               : null,
                           onPressed: _next,
                           child: Text(_page == _count - 1 ? 'Start watching' : 'Next'),
+                        ),
                         ),
                       ),
                     ),
@@ -140,32 +146,59 @@ class _IntroScreenState extends State<IntroScreen> {
   }
 }
 
-/// Room for the controls that float over every page.
+/// One page: a headline and a line of text, and what they talk about. Below each other
+/// on a phone, side by side on a computer. Leaves room for the floating controls.
 class _PageBody extends StatelessWidget {
-  const _PageBody({required this.children, this.bottom = false});
-  final List<Widget> children;
-  final bool bottom; // text at the bottom, over a picture
+  const _PageBody({
+    required this.title,
+    required this.text,
+    required this.child,
+    this.ink = kIvory,
+    this.quiet = kSage,
+  });
+  final String title;
+  final String text;
+  final Widget child;
+  final Color ink;
+  final Color quiet;
 
   @override
   Widget build(BuildContext context) {
+    final wide = isWide(context);
+    final words = [
+      Text(title, style: display(wide ? 84 : 54, color: ink)),
+      SizedBox(height: wide ? 22 : 14),
+      Text(text,
+          style: TextStyle(color: quiet, fontSize: wide ? 20 : 16.5, height: 1.45)),
+    ];
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 72, 24, 92),
+        padding: EdgeInsets.fromLTRB(24, 72, 24, wide ? 120 : 92),
         child: LayoutBuilder(
           builder: (context, box) => SingleChildScrollView(
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: box.maxHeight),
               child: Center(
                 child: SizedBox(
-                  width: 432,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (bottom) SizedBox(height: box.maxHeight * 0.55),
-                      ...children,
-                    ],
-                  ),
+                  width: wide ? 1040 : 432,
+                  child: wide
+                      ? Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: words,
+                              ),
+                            ),
+                            const SizedBox(width: 80),
+                            SizedBox(width: 440, child: child),
+                          ],
+                        )
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [...words, const SizedBox(height: 28), child],
+                        ),
                 ),
               ),
             ),
@@ -219,15 +252,9 @@ class _WritePageState extends State<_WritePage>
   Widget build(BuildContext context) {
     super.build(context);
     return _PageBody(
-      children: [
-        Text('You write\nthe story', style: display(56)),
-        const SizedBox(height: 14),
-        const Text(
-          'Two sentences are enough. The genre, the place and the people are yours too.',
-          style: TextStyle(color: kSage, fontSize: 16.5, height: 1.45),
-        ),
-        const SizedBox(height: 28),
-        AnimatedBuilder(
+      title: 'You write\nthe story',
+      text: 'Two sentences are enough. The genre, the place and the people are yours too.',
+      child: AnimatedBuilder(
           animation: _c,
           builder: (context, _) {
             final typed = const Interval(0.08, 0.62).transform(_c.value);
@@ -284,7 +311,6 @@ class _WritePageState extends State<_WritePage>
             );
           },
         ),
-      ],
     );
   }
 }
@@ -305,11 +331,12 @@ class _FilmPage extends StatelessWidget {
         ),
       ),
     );
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        if (poster != null)
-          TweenAnimationBuilder<double>(
+    const title = 'AI makes\nthe episode';
+    final text = 'It plans the season, writes the script and gives everyone a face and a '
+        'voice.${series == null ? '' : ' This is ${series!.title}, made in the app.'}';
+    final picture = poster == null
+        ? plain
+        : TweenAnimationBuilder<double>(
             tween: Tween(
                 begin: 1, end: MediaQuery.disableAnimationsOf(context) ? 1 : 1.12),
             duration: const Duration(seconds: 9),
@@ -317,9 +344,30 @@ class _FilmPage extends StatelessWidget {
             builder: (_, k, child) => Transform.scale(scale: k, child: child),
             child: Image.network(poster,
                 fit: BoxFit.cover, errorBuilder: (_, __, ___) => plain),
-          )
-        else
-          plain,
+          );
+    if (isWide(context)) {
+      return _PageBody(
+        title: title,
+        text: text,
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: SizedBox(
+            height: (MediaQuery.sizeOf(context).height - 220).clamp(320.0, 640.0),
+            child: AspectRatio(
+              aspectRatio: 2 / 3,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: picture,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        picture,
         const DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -335,17 +383,25 @@ class _FilmPage extends StatelessWidget {
             ),
           ),
         ),
-        _PageBody(
-          bottom: true,
-          children: [
-            Text('AI makes\nthe episode', style: display(56)),
-            const SizedBox(height: 14),
-            Text(
-              'It plans the season, writes the script and gives everyone a face and a '
-              'voice.${series == null ? '' : ' This is ${series!.title}, made in the app.'}',
-              style: const TextStyle(fontSize: 16.5, height: 1.45),
+        SafeArea(
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(
+              width: 480,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 72, 24, 104),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: display(54)),
+                    const SizedBox(height: 14),
+                    Text(text, style: const TextStyle(fontSize: 16.5, height: 1.45)),
+                  ],
+                ),
+              ),
             ),
-          ],
+          ),
         ),
       ],
     );
@@ -376,16 +432,13 @@ class _VotePageState extends State<_VotePage> with AutomaticKeepAliveClientMixin
     return ColoredBox(
       color: kBlush,
       child: _PageBody(
-        children: [
-          Text('Viewers pick\nwhat’s next', style: display(52, color: kVelvetDeep)),
-          const SizedBox(height: 14),
-          Text(
-            _picked == null
-                ? 'Every episode ends on a cliffhanger and a vote. Try one:'
-                : 'The option with the most votes becomes the next episode.',
-            style: const TextStyle(color: kVelvetDeep, fontSize: 16.5, height: 1.45),
-          ),
-          const SizedBox(height: 26),
+        title: 'Viewers pick\nwhat’s next',
+        ink: kVelvetDeep,
+        quiet: kVelvetDeep,
+        text: _picked == null
+            ? 'Every episode ends on a cliffhanger and a vote. Try one.'
+            : 'The option with the most votes becomes the next episode.',
+        child: Column(children: [
           for (var i = 0; i < _options.length; i++)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -418,7 +471,7 @@ class _VotePageState extends State<_VotePage> with AutomaticKeepAliveClientMixin
                 ),
               ),
             ),
-        ],
+        ]),
       ),
     );
   }

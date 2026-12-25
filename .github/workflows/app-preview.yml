@@ -50,7 +50,8 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null
           cd shots
           for f in *.png; do
-            ffmpeg -loglevel error -y -i "$f" -vf scale=360:-2 -q:v 5 "${f%.png}.jpg"
+            w=360; case "$f" in pc*) w=900;; esac
+            ffmpeg -loglevel error -y -i "$f" -vf scale=$w:-2 -q:v 5 "${f%.png}.jpg"
             echo "=====BEGIN ${f%.png}.jpg"; base64 -w 3000 "${f%.png}.jpg"; echo; echo "=====END"
           done
       - uses: actions/upload-artifact@v4

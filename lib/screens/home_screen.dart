@@ -32,8 +32,7 @@ class HomeScreenState extends State<HomeScreen> {
       builder: (context, snap) {
         final polls = snap.data ?? const <PollInfo>[];
         if (polls.isEmpty) return const SizedBox.shrink();
-        return Column(
-          children: [
+        final banners = [
             for (final p in polls)
               Padding(
                 padding: const EdgeInsets.only(bottom: 18),
@@ -82,8 +81,10 @@ class HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-          ],
-        );
+          ];
+        return isWide(context)
+            ? TwoColumns(children: banners)
+            : Column(children: banners);
       },
     );
   }
@@ -106,7 +107,8 @@ class HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: 72,
+        toolbarHeight: isWide(context) ? 96 : 72,
+        titleSpacing: isWide(context) ? pageInset(context) : null,
         title: Text('Now showing', style: display(34)),
         actions: [
           IconButton(
@@ -126,6 +128,7 @@ class HomeScreenState extends State<HomeScreen> {
               icon: const Icon(Icons.login),
               onPressed: _goLogin,
             ),
+          if (isWide(context)) SizedBox(width: pageInset(context) - 8),
         ],
       ),
       body: FutureBuilder<List<Series>>(
@@ -172,26 +175,30 @@ class HomeScreenState extends State<HomeScreen> {
               ],
             );
           }
+          final wide = isWide(context);
+          final cards = [
+            for (final s in list)
+              wide
+                  ? SeriesRowCard(series: s, onTap: () => _open(s))
+                  : SeriesCard(series: s, onTap: () => _open(s)),
+          ];
+          final side = wide ? pageInset(context) : 18.0;
           return ListView(
-            padding: const EdgeInsets.fromLTRB(18, 6, 18, 18),
+            padding: EdgeInsets.fromLTRB(side, 6, side, 18),
             children: [
               _pollBanner(),
-              for (final s in list)
-                SeriesCard(
-                  series: s,
-                  onTap: () async {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => SeriesDetailScreen(series: s),
-                      ),
-                    );
-                    reload(); // pick up episodes added on the detail screen
-                  },
-                ),
+              if (wide) TwoColumns(children: cards) else ...cards,
             ],
           );
         },
       ),
     );
+  }
+
+  Future<void> _open(Series s) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => SeriesDetailScreen(series: s)),
+    );
+    if (mounted) reload(); // pick up episodes added on the detail screen
   }
 }

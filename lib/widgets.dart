@@ -250,3 +250,153 @@ class PosterArt extends StatelessWidget {
     );
   }
 }
+
+/// Computer and tablet windows get their own layouts; phones keep theirs.
+bool isWide(BuildContext context) => MediaQuery.sizeOf(context).width >= 900;
+
+/// Widest a page's content gets on a computer.
+const double kPageWidth = 1120;
+
+/// Side space that keeps a scrolling page's content centred, at most [kPageWidth] wide.
+double pageInset(BuildContext context) {
+  final side = (MediaQuery.sizeOf(context).width - kPageWidth) / 2;
+  return side < 32 ? 32 : side;
+}
+
+/// Forms and lists: a readable column in the middle of a wide window.
+class ReadingWidth extends StatelessWidget {
+  const ReadingWidth({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 680),
+          child: child,
+        ),
+      );
+}
+
+/// Lays out children two to a row, all equally wide.
+class TwoColumns extends StatelessWidget {
+  const TwoColumns({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        for (var i = 0; i < children.length; i += 2)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: children[i]),
+              const SizedBox(width: 24),
+              Expanded(
+                child: i + 1 < children.length
+                    ? children[i + 1]
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// A series on a wide screen: a small poster, and beside it what the latest episode
+/// is about, which the phone poster has no room for.
+class SeriesRowCard extends StatelessWidget {
+  const SeriesRowCard({super.key, required this.series, required this.onTap});
+  final Series series;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final out = series.episodes
+        .where((e) =>
+            e.status == EpisodeStatus.published ||
+            e.status == EpisodeStatus.voting)
+        .toList();
+    final latest = out.isEmpty ? null : out.last;
+    final voting = out.any((e) => e.status == EpisodeStatus.voting);
+    final making = series.episodes.any((e) => e.status == EpisodeStatus.rendering);
+    final fallback = PosterArt(series);
+    final poster = series.posterUrl;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 24),
+      child: Material(
+        color: kVelvetLift,
+        borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            height: 270,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 190,
+                  child: poster == null
+                      ? fallback
+                      : Image.network(poster,
+                          fit: BoxFit.cover,
+                          alignment: const Alignment(0, -0.3),
+                          errorBuilder: (_, __, ___) => fallback),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(24, 20, 22, 20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(series.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: display(32)),
+                        const SizedBox(height: 6),
+                        Text('${series.genre} in ${series.setting}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: kSage, fontSize: 14)),
+                        const Spacer(),
+                        if (latest != null) ...[
+                          Text('Episode ${latest.number}: ${latest.title}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w700, fontSize: 15)),
+                          const SizedBox(height: 4),
+                          Text(latest.summary,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  color: kSage, fontSize: 14, height: 1.4)),
+                        ] else
+                          const Text('The first episode is not out yet.',
+                              style: TextStyle(color: kSage, fontSize: 14)),
+                        const SizedBox(height: 14),
+                        Row(
+                          children: [
+                            CastRow(series.characters),
+                            const Spacer(),
+                            if (voting)
+                              const Tag('Voting now', kBlush)
+                            else if (making)
+                              const Tag('New episode coming', kChampagne),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
