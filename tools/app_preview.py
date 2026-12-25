@@ -1,5 +1,4 @@
-"""Phone-size screenshots of the web build: login, home, a series, its episodes,
-the vote sheet. Flutter draws on a canvas, so buttons are found through
+"""Phone-size screenshots of the web build: intro, paywall, sign-up, home, a series. Flutter draws on a canvas, so buttons are found through
 Flutter's accessibility tree (turned on first) or tapped by position.
 
     python tools/app_preview.py <app url> <out dir>
@@ -35,14 +34,21 @@ with sync_playwright() as p:
     page = b.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=2)
     page.on("console", lambda m: print("console:", m.text[:200]) if m.type == "error" else None)
     page.goto(url, wait_until="networkidle", timeout=120000)
-    shot(page, "01_login", 8000)
-    page.mouse.wheel(0, 600)
-    shot(page, "02_login_form", 1500)
-    page.mouse.wheel(0, -600)
+    shot(page, "01_intro_write", 12000)
     # Turn on Flutter's accessibility tree (its button sits off-screen).
     page.evaluate("document.querySelector('flt-semantics-placeholder')?.click()")
     page.wait_for_timeout(800)
-    tap(page, "Watch as a guest")
+    tap(page, "Next")
+    shot(page, "02_intro_film", 4000)
+    tap(page, "Next")
+    page.wait_for_timeout(1500)
+    tap(page, "Jack asks for five minutes alone")
+    shot(page, "02b_intro_vote", 1500)
+    tap(page, "Start watching")
+    shot(page, "02c_paywall")
+    tap(page, "Start yearly membership")
+    shot(page, "02d_signup")
+    tap(page, "Look around as a guest")
     shot(page, "03_home", 7000)
     page.mouse.wheel(0, 500)
     shot(page, "04_home_scrolled", 2500)
@@ -52,4 +58,6 @@ with sync_playwright() as p:
     shot(page, "05_series", 6000)
     page.mouse.wheel(0, 600)
     shot(page, "06_series_episodes", 2500)
+    page.mouse.click(195, 640)  # an episode, as a guest: asks for an account
+    shot(page, "07_guest_episode", 4000)
     b.close()

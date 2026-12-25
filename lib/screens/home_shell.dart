@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../repository.dart';
 import 'cost_panel_screen.dart';
 import 'create_series_screen.dart';
 import 'home_screen.dart';
@@ -14,6 +15,12 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
   final GlobalKey<HomeScreenState> _homeKey = GlobalKey<HomeScreenState>();
+
+  @override
+  void initState() {
+    super.initState();
+    Repo.loadAccess().ignore(); // asked again when an episode is opened
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import '../data.dart';
 import '../repository.dart';
 import '../theme.dart';
 import 'login_screen.dart';
+import 'paywall_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -48,6 +50,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     try {
       final p = await Repo.fetchProfile();
       final c = await Repo.ownSeriesCount();
+      await Repo.loadAccess();
       if (!mounted) return;
       setState(() {
         _profile = p;
@@ -122,8 +125,69 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final raw = _profile?['consent_at'];
     if (raw == null) return 'No consent on record';
     final d = DateTime.parse(raw as String).toLocal();
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${two(d.day)}.${two(d.month)}.${d.year} ${two(d.hour)}:${two(d.minute)}';
+    return '${_date(d)} ${_two(d.hour)}:${_two(d.minute)}';
+  }
+
+  static String _two(int n) => n.toString().padLeft(2, '0');
+  static String _date(DateTime d) => '${_two(d.day)}.${_two(d.month)}.${d.year}';
+
+  Future<void> _cancelMembership(DateTime? ends) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Cancel membership'),
+        content: Text(ends == null
+            ? 'Your membership will not be renewed.'
+            : 'You can keep watching until ${_date(ends)}. After that, only the '
+                'episodes you already opened stay open.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Keep it'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Cancel membership'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await Repo.cancelMembership();
+      if (mounted) _snack('Membership cancelled.');
+    } catch (e) {
+      if (mounted) _snack(errText(e));
+    }
+  }
+
+  Widget _membershipCard() {
+    return ValueListenableBuilder<Access?>(
+      valueListenable: Repo.access,
+      builder: (context, a, _) {
+        if (a == null || !a.enforced) return const SizedBox.shrink();
+        final ends = a.endsAt;
+        return _card('Membership', [
+          if (a.member) ...[
+            _row('Plan', planById(a.plan).name),
+            if (ends != null) _row(a.cancelled ? 'Ends' : 'Until', _date(ends)),
+          ] else
+            _row('Free episodes', '${a.freeLeft} of ${a.freeTotal} left'),
+          Align(
+            alignment: Alignment.centerRight,
+            child: a.member && !a.cancelled
+                ? TextButton(
+                    onPressed: () => _cancelMembership(ends),
+                    child: const Text('Cancel membership'),
+                  )
+                : FilledButton(
+                    onPressed: () => showPaywall(context),
+                    child: const Text('See plans'),
+                  ),
+          ),
+        ]);
+      },
+    );
   }
 
   Widget _card(String title, List<Widget> children) => Card(
@@ -179,7 +243,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _body() {
-    if (!Repo.signedIn) {
+    if (!Repo.signedIn || Repo.isGuest) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -189,7 +253,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const Icon(Icons.person_outline, size: 48, color: kGrey),
               const SizedBox(height: 12),
               const Text(
-                'You are browsing as a guest.\nSign in to create series and vote.',
+                'You are browsing as a guest.\nSign in to watch episodes and create series.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: kSage),
               ),
@@ -261,6 +325,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
         ]),
+        _membershipCard(),
         _card('My data and privacy (KVKK)', [
           _row('KVKK consent', _consentText()),
           _row('My series', '$_seriesCount'),
