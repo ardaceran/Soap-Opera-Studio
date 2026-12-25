@@ -30,7 +30,8 @@ create table public.characters (
   id               uuid primary key default gen_random_uuid(),
   series_id        uuid not null references public.series (id) on delete cascade,
   name             text not null,
-  role             text,
+  role             text constraint characters_role_length
+                   check (char_length(role) <= 120),  -- preset or the user's own words
   description      text,          -- fixed visual description, added to every image request
   voice_id         text,          -- ElevenLabs voice id
   ref_image_paths  text[] not null default '{}',  -- Storage: character-refs

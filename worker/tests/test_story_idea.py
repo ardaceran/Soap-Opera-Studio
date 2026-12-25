@@ -39,6 +39,16 @@ class StoryIdeaTest(unittest.TestCase):
         self.assertIn("A 'secret' deed.", block)
         self.assertLessEqual(len(block), story.MAX_PREMISE)
 
+    def test_own_words_for_a_character_reach_the_season_and_the_episodes(self):
+        s = dict(SERIES, characters=[
+            {"name": "Selim", "role": "Hero"},
+            {"name": "Nermin", "role": 'Charming, but "hiding" something ' + "x" * 200}])
+        for prompt in (story.season_plan_prompt(s), story.episode_prompt(s, 1, [], None)):
+            self.assertIn("- Selim (Hero)", prompt)
+            self.assertIn("- Nermin (Charming, but 'hiding' something xxx", prompt)
+            self.assertNotIn("x" * 100, prompt)
+            self.assertIn("how the user sees that person", prompt)
+
     def test_long_genre_and_setting_are_cut(self):
         s = dict(SERIES, genre="g" * 100, setting="s" * 300)
         plan = story.season_plan_prompt(s)
