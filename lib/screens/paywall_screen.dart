@@ -146,42 +146,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
       ),
     );
     final fallback = widget.series == null ? plain : PosterArt(widget.series!);
-    return Scaffold(
-      body: Stack(
-        children: [
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: height * 0.5,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (poster != null)
-                  Image.network(poster,
-                      fit: BoxFit.cover,
-                      alignment: const Alignment(0, -0.3),
-                      errorBuilder: (_, __, ___) => fallback)
-                else
-                  fallback,
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: [0, 0.4, 1],
-                      colors: [Color(0x55082A26), Color(0x330C3B35), kVelvet],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 480),
-                child: Column(
+    final panel = Column(
                   children: [
                     Align(
                       alignment: Alignment.centerLeft,
@@ -241,7 +206,60 @@ class _PaywallScreenState extends State<PaywallScreen> {
                       ),
                     ),
                   ],
+                );
+    final picture = poster != null
+        ? Image.network(poster,
+            fit: BoxFit.cover,
+            alignment: const Alignment(0, -0.3),
+            errorBuilder: (_, __, ___) => fallback)
+        : fallback;
+    if (isWide(context)) {
+      return Scaffold(
+        body: Row(
+          children: [
+            Expanded(child: SizedBox(height: double.infinity, child: picture)),
+            Expanded(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520, maxHeight: 720),
+                  child: panel,
                 ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return Scaffold(
+      body: Stack(
+        children: [
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: height * 0.5,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                picture,
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: [0, 0.4, 1],
+                      colors: [Color(0x55082A26), Color(0x330C3B35), kVelvet],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: panel,
               ),
             ),
           ),

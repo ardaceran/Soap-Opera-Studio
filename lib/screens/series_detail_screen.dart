@@ -271,69 +271,8 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      floatingActionButton: _isOwner
-          ? FloatingActionButton.extended(
-              onPressed: _addEpisode,
-              icon: const Icon(Icons.add),
-              label: const Text('Add episode'),
-            )
-          : null,
-      body: CustomScrollView(
-        slivers: [
-          SliverAppBar(
-            pinned: true,
-            expandedHeight: 380,
-            backgroundColor: kVelvetDeep,
-            flexibleSpace: LayoutBuilder(builder: (context, box) {
-              // Title shrinks into the bar as the poster scrolls away.
-              final t = ((box.maxHeight - kToolbarHeight) / (380 - kToolbarHeight))
-                  .clamp(0.0, 1.0);
-              final poster = series.posterUrl;
-              final fallback = PosterArt(series);
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  Opacity(
-                    opacity: t,
-                    child: poster != null
-                        ? Image.network(poster,
-                            fit: BoxFit.cover,
-                            alignment: const Alignment(0, -0.3),
-                            errorBuilder: (_, __, ___) => fallback)
-                        : fallback,
-                  ),
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        stops: [0.0, 0.45, 1],
-                        colors: [Color(0x66082A26), Color(0x00082A26), kVelvet],
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 20 + (1 - t) * 40,
-                    right: 20,
-                    bottom: 14 + t * 6,
-                    child: Text(series.title,
-                        maxLines: t > 0.5 ? 3 : 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: display(22 + t * 22)),
-                  ),
-                ],
-              );
-            }),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+  /// Genre and place, the cast, and the start of the episode list.
+  List<Widget> _info() => [
                   Text('${series.genre} in ${series.setting}',
                       style: const TextStyle(color: kSage, fontSize: 15)),
                   const SizedBox(height: 20),
@@ -386,29 +325,21 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                   Text('Episodes', style: display(26)),
                   const SizedBox(height: 8),
                   _freeLine(),
-                ],
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(child: _statusBanner()),
-          if (series.episodes.isEmpty)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-                child: Text(
-                  _isOwner
-                      ? (_jobs.any((j) => j.active)
-                          ? 'The first episode is on its way.'
-                          : 'No episodes yet. Tap "Add episode" to write the first one.')
-                      : 'No episodes yet.',
-                  style: const TextStyle(color: kSageDim),
-                ),
-              ),
-            ),
-          SliverList(
-            delegate: SliverChildBuilderDelegate(
-              (context, i) {
-                final e = series.episodes[i];
+      ];
+
+  Widget _noEpisodes() => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+        child: Text(
+          _isOwner
+              ? (_jobs.any((j) => j.active)
+                  ? 'The first episode is on its way.'
+                  : 'No episodes yet. Tap "Add episode" to write the first one.')
+              : 'No episodes yet.',
+          style: const TextStyle(color: kSage),
+        ),
+      );
+
+  Widget _episodeTile(Episode e) {
                 final making = _videoInProgress(e);
                 final open = e.status == EpisodeStatus.published ||
                     e.status == EpisodeStatus.voting;
@@ -482,9 +413,141 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                     ),
                   ),
                 );
-              },
-              childCount: series.episodes.length,
+  }
+
+  /// Computer: the poster stays on the left while the episodes scroll on the right.
+  Widget _wide() {
+    final poster = series.posterUrl;
+    final fallback = PosterArt(series);
+    final side = pageInset(context);
+    return Scaffold(
+      appBar: AppBar(),
+      floatingActionButton: _isOwner
+          ? FloatingActionButton.extended(
+              onPressed: _addEpisode,
+              icon: const Icon(Icons.add),
+              label: const Text('Add episode'),
+            )
+          : null,
+      body: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: side),
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 32),
+            child: SizedBox(
+              width: 340,
+              child: AspectRatio(
+                aspectRatio: 2 / 3,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: poster == null
+                      ? fallback
+                      : Image.network(poster,
+                          fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback),
+                ),
+              ),
             ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(36, 0, side, 96),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(series.title, style: display(60)),
+                      const SizedBox(height: 12),
+                      ..._info(),
+                    ],
+                  ),
+                ),
+                _statusBanner(),
+                if (series.episodes.isEmpty) _noEpisodes(),
+                for (final e in series.episodes) _episodeTile(e),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (isWide(context)) return _wide();
+    return Scaffold(
+      floatingActionButton: _isOwner
+          ? FloatingActionButton.extended(
+              onPressed: _addEpisode,
+              icon: const Icon(Icons.add),
+              label: const Text('Add episode'),
+            )
+          : null,
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            pinned: true,
+            expandedHeight: 380,
+            backgroundColor: kVelvetDeep,
+            flexibleSpace: LayoutBuilder(builder: (context, box) {
+              // Title shrinks into the bar as the poster scrolls away.
+              final t = ((box.maxHeight - kToolbarHeight) / (380 - kToolbarHeight))
+                  .clamp(0.0, 1.0);
+              final poster = series.posterUrl;
+              final fallback = PosterArt(series);
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  Opacity(
+                    opacity: t,
+                    child: poster != null
+                        ? Image.network(poster,
+                            fit: BoxFit.cover,
+                            alignment: const Alignment(0, -0.3),
+                            errorBuilder: (_, __, ___) => fallback)
+                        : fallback,
+                  ),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: [0.0, 0.45, 1],
+                        colors: [Color(0x66082A26), Color(0x00082A26), kVelvet],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 20 + (1 - t) * 40,
+                    right: 20,
+                    bottom: 14 + t * 6,
+                    child: Text(series.title,
+                        maxLines: t > 0.5 ? 3 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: display(22 + t * 22)),
+                  ),
+                ],
+              );
+            }),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: _info(),
+              ),
+            ),
+          ),
+          SliverToBoxAdapter(child: _statusBanner()),
+          SliverList(
+            delegate: SliverChildListDelegate([
+              if (series.episodes.isEmpty) _noEpisodes(),
+              for (final e in series.episodes) _episodeTile(e),
+            ]),
           ),
           const SliverToBoxAdapter(child: SizedBox(height: 96)),
         ],
