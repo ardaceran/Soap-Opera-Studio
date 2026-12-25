@@ -58,7 +58,7 @@ KEY_TAG = re.compile(r"\s*\[key(?::\s*([^\]]*))?\]", re.I)
 
 # Said in every picture prompt with people: stills must look like a held moment.
 POSE = ("Believable everyday body language: a calm held pose, feet on the floor, normal "
-        "anatomy and hands; nobody jumps, climbs or stands on furniture.")
+        "anatomy: each person has exactly two arms and two hands; nobody jumps, climbs or stands on furniture.")
 
 
 def split_key(visual: str):
@@ -751,6 +751,8 @@ MALE = {"he", "his", "man", "boy", "father", "dad", "husband", "son", "brother",
 
 
 def guess_gender(character: dict):
+    if character.get("gender") in ("woman", "man"):      # decided in the season plan
+        return "female" if character["gender"] == "woman" else "male"
     words = set(re.findall(r"[a-z]+", f"{character.get('role') or ''} "
                                        f"{character.get('description') or ''}".lower()))
     if words & FEMALE and not words & MALE:
@@ -760,13 +762,22 @@ def guess_gender(character: dict):
     return None
 
 
+def wrong_voice(character: dict, voice) -> bool:
+    """A woman with one of our male voices, or the other way round."""
+    gender = guess_gender(character)
+    other = {"female": voice.male, "male": voice.female}.get(gender) or []
+    return character.get("voice_id") in other
+
+
 def pick_voice(character: dict, used: set, voice=None, index: int = 0) -> str:
     """Keep a character's voice if the provider knows it; otherwise the next free voice
     of the guessed gender (unknown: alternate female/male)."""
     voice = voice or ElevenVoice
-    if character.get("voice_id") and voice.valid_voice(character["voice_id"]):
+    known = guess_gender(character)
+    if (character.get("voice_id") and voice.valid_voice(character["voice_id"])
+            and not wrong_voice(character, voice)):
         return character["voice_id"]
-    gender = guess_gender(character) or ("female" if index % 2 == 0 else "male")
+    gender = known or ("female" if index % 2 == 0 else "male")
     pool = voice.female if gender == "female" else voice.male
     for v in pool:
         if v not in used:

@@ -38,6 +38,20 @@ def duration(path) -> float:
         raise VideoError(f"could not read the length of {path}") from None
 
 
+def frames(clip: bytes, count: int = 4) -> list:
+    """`count` small JPEG frames spread over a clip, to check it."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        Path(d, "c.mp4").write_bytes(clip)
+        total = duration(Path(d, "c.mp4"))
+        out = []
+        for i in range(count):
+            run(["-ss", f"{total * (i + 0.5) / count:.2f}", "-i", "c.mp4", "-frames:v", "1",
+                 "-vf", "scale=-2:768", "-q:v", "4", f"f{i}.jpg"], d)
+            out.append(Path(d, f"f{i}.jpg").read_bytes())
+        return out
+
+
 def _esc(text: str) -> str:
     """Make free text safe inside an ASS subtitle line."""
     return (" ".join(str(text).split())

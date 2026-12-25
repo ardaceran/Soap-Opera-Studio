@@ -1,5 +1,7 @@
 """Prompts and validation for the season plan and episode scripts."""
 
+import re
+
 SYSTEM = (
     "You are the head writer of a short vertical-video soap opera for a mobile app. "
     "Write dramatic, family-friendly scenes: no explicit sex, no graphic violence, "
@@ -15,6 +17,12 @@ MIN_BUILD_UP = 3     # stills that build the tension before a moving scene
 SHOTS = ["establishing", "wide", "medium", "close-up", "over-the-shoulder",
          "detail", "silhouette"]
 MAX_LINE = 220
+
+
+# Movements with objects, which turn into nonsense in generated video.
+OBJECT_MOVES = re.compile(
+    r"\b(drop|fall|slip|shatter|smash|break|broke|throw|threw|toss|pour|spill|catch|"
+    r"grab|slam|open|close|shut|hand(s|ed)? (over|him|her))\w*\b", re.I)
 
 
 class StoryError(Exception):
@@ -94,6 +102,7 @@ Return JSON:
   "wants": {{"<character name>": "what they want and what they hide", ...}},
   "secrets": ["secret and the episode that reveals it", ...],
   "visual_style": "one sentence",
+  "genders": {{"<character name>": "woman" or "man", ...}},
   "looks": {{"<character name>": "how they look", ...}},
   "sets": {{"<short set name>": "fixed description of the place", ...}},
   "episodes": [{{"number": 1, "title": "...", "outline": "2-3 sentences"}}, ... 5 items]}}"""
@@ -202,9 +211,11 @@ Rules:
   in the same set as the scene before it, and it is never one of the first 4 scenes.
   Its "visual" is the moment just BEFORE the movement (a still pose the movement can
   start from). Its "motion" is the movement itself: one short sentence, one simple
-  action one body can do in 4 seconds, with a clear start and end. No doors, vehicles
-  or objects moving by themselves, no turning around, no two actions in a row, nobody
-  only talking. The final cliffhanger is a strong still unless it truly needs movement.
+  action one body can do in 4 seconds, with a clear start and end (walking away, sinking
+  into a chair, a hand going to the mouth as tears come). The movement is only the
+  body and face: nothing is dropped, thrown, broken, poured, opened or handed over, the
+  person holds nothing, no doors, no vehicles, no turning around, no two actions in a
+  row, nobody only talking. If something breaks, show the result in a "detail" still. The final cliffhanger is a strong still unless it truly needs movement.
 
 Return JSON:
 {{"title": "...", "summary": "2 sentences for the series bible",
@@ -219,8 +230,11 @@ def validate_plan(plan: dict) -> dict:
     looks = plan.get("looks") if isinstance(plan.get("looks"), dict) else {}
     sets = plan.get("sets") if isinstance(plan.get("sets"), dict) else {}
     wants = plan.get("wants") if isinstance(plan.get("wants"), dict) else {}
+    genders = plan.get("genders") if isinstance(plan.get("genders"), dict) else {}
     secrets = plan.get("secrets") if isinstance(plan.get("secrets"), list) else []
     return {
+        "genders": {str(k)[:60]: str(v).strip().lower() for k, v in genders.items()
+                    if str(v).strip().lower() in ("woman", "man")},
         "backstory": " ".join(str(plan.get("backstory") or "").split())[:600],
         "wants": {str(k)[:60]: " ".join(str(v).split())[:300]
                   for k, v in list(wants.items())[:4] if str(v).strip()},
@@ -272,6 +286,10 @@ def validate_episode(ep: dict, character_names: list, set_names=None) -> dict:
                 and people <= 1 and since_key >= MIN_BUILD_UP):
             motion = " ".join(str(s.get("motion") or "").split())
             motion = motion.replace("[", "(").replace("]", ")")[:200]
+            if OBJECT_MOVES.search(motion):
+                # Video models cannot do falling or breaking things: play the reaction.
+                motion = ("Slow breath in, the eyes fill with emotion, the shoulders sink a "
+                          "little, hair and clothes move slightly in the air")
             key = f" [key: {motion}]" if motion else " [key]"
         keys += bool(key)
         since_key = 0 if key else since_key + 1
