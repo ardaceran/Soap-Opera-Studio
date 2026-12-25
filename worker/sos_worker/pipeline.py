@@ -64,8 +64,12 @@ class Pipeline:
         self.db.save_season_plan(series["id"], plan)
         # Characters the owner did not describe get the look the writer fixed for them.
         looks = {k.lower(): v for k, v in (plan.get("looks") or {}).items()}
+        genders = {k.lower(): v for k, v in (plan.get("genders") or {}).items()}
         for c in series.get("characters") or []:
             look = looks.get(c["name"].lower())
+            gender = genders.get(c["name"].lower())
+            if look and gender:
+                look = f"{gender.capitalize()}. {look}"
             if look and not c.get("description") and c.get("id"):
                 self.db.update_character(c["id"], {"description": look})
         # Start after any episodes the owner already wrote by hand, never over them.
@@ -111,6 +115,13 @@ class Pipeline:
 
         # 1. Every character keeps one voice and one reference portrait for the whole series.
         chars = {c["name"]: c for c in series.get("characters") or []}
+        genders = {k.lower(): v for k, v in
+                   ((series.get("season_plan") or {}).get("genders") or {}).items()}
+        for c in chars.values():
+            if genders.get(c["name"].lower()):
+                c["gender"] = genders[c["name"].lower()]
+            if media.wrong_voice(c, self.voice):
+                c["voice_id"] = None
         used = {c["voice_id"] for c in chars.values()
                 if c.get("voice_id") and self.voice.valid_voice(c["voice_id"])}
         portraits = {}  # name -> jpeg bytes made in this run
@@ -136,6 +147,10 @@ class Pipeline:
 
         scenes = ep["scenes"][: self.max_scenes] if self.max_scenes else ep["scenes"]
         keys = key_scenes(scenes, self.motion_scenes) if self.motion else set()
+        # payload {"reuse": true, "redo": [10]}: keep the pictures that are fine and draw
+        # only these scenes again (voices, clips and the video are always made fresh).
+        order = job.get("payload") or {}
+        redo = set(order.get("redo") or [])
         set_pics = {}  # set name -> reference picture bytes (keeps backgrounds the same)
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
@@ -159,12 +174,14 @@ class Pipeline:
                               for p in shown if p["name"] in chars][:3]
                     if people:
                         extra["people"] = people
-                try:
-                    img, usd = self.images.scene(visual or line, speaker,
-                                                 series, ref, **extra)
-                except media.ContentFlagged:
-                    # One refused picture must not sink the whole episode.
-                    img, usd = media.FakeImages().scene(line, speaker, series, None)
+                old = None
+                if order.get("reuse") and s.get("image_path") and s["idx"] not in redo:
+                    try:
+                        old = http.download(self.db.signed_url("scene-media", s["image_path"]))
+                    except (http.HttpError, OSError):
+                        old = None
+                img, usd, fine = self._checked_scene(visual or line, speaker, line, series,
+                                                     ref, extra, old, s["idx"])
                 cost += usd
                 mp3, usd = self.voice.speak(line, c["voice_id"] if c else self.voice.narrator)
                 cost += usd
@@ -179,12 +196,21 @@ class Pipeline:
                 })
                 part = {"image": f"img{n}.jpg", "audio": f"aud{n}.mp3",
                         "speaker": speaker, "line": line}
-                if s["id"] in keys:
+                if s["id"] in keys and not fine:
+                    self.log(f"scene {s['idx']}: picture not good enough to animate")
+                elif s["id"] in keys:
                     try:
                         secs = video.duration(work / part["audio"]) + video.PAD
-                        clip, usd = self.motion.animate(img, mp3, movement or visual,
-                                                        speaker, line, secs)
-                        cost += usd
+                        for go in range(2):
+                            clip, usd = self.motion.animate(img, mp3, movement or visual,
+                                                            speaker, line, secs)
+                            cost += usd
+                            problem = self._clip_problem(clip, img, movement or visual)
+                            if not problem:
+                                break
+                            self.log(f"scene {s['idx']}: clip refused ({problem})")
+                        if problem:
+                            raise media.MediaError("no believable clip")
                         (work / f"clip{n}.mp4").write_bytes(clip)
                         part["clip"] = f"clip{n}.mp4"
                         self.log(f"scene {s['idx']}: moving clip ({usd:.2f} USD)")
@@ -207,6 +233,59 @@ class Pipeline:
         # Viewers can only vote after watching, so the vote clock starts now.
         self.db.set_poll_closes(eid, _iso(_now() + self.poll_window))
         self.last["cost"] = cost
+
+    def _look(self, images: list, question: str) -> str:
+        """The problem the checking model sees in the pictures, "" when fine or unknown."""
+        look = getattr(self.llm, "look", None)
+        res = look(images, question) if look else None
+        if not isinstance(res, dict) or res.get("ok") is not False:
+            return ""
+        return " ".join(str(res.get("problem") or "not believable").split())[:160]
+
+    def _checked_scene(self, visual, speaker, line, series, ref, extra, old, idx):
+        """(picture, cost, fine). Pictures with people are looked at; one with a third
+        hand, a wrong number of people or an absurd pose is drawn again (3 tries)."""
+        shown = media.visible_people(visual, speaker, series)
+        cost = 0.0
+        for go in range(3):
+            if go == 0 and old:
+                img = old
+            else:
+                try:
+                    img, usd = self.images.scene(visual, speaker, series, ref, **extra)
+                    cost += usd
+                except media.ContentFlagged:
+                    # One refused picture must not sink the whole episode.
+                    img, usd = media.FakeImages().scene(line, speaker, series, None)
+                    return img, cost + usd, False
+            if not shown:
+                return img, cost, True
+            problem = self._look([img], (
+                f"This is a still from a TV drama. It should show exactly {len(shown)} "
+                f"person(s): {', '.join(c['name'] for c in shown)}. Scene: {visual}\n"
+                "Count the arms and hands of every person. Is there a clear mistake a viewer "
+                "would notice: an extra or missing arm or hand, a deformed face or body, a "
+                "wrong number of people, someone standing on furniture or in an absurd pose? "
+                "Hidden hands, cropped bodies and matters of taste are fine. "
+                'Answer JSON: {"ok": true or false, "problem": "few words"}'))
+            if not problem:
+                return img, cost, True
+            self.log(f"scene {idx}: picture refused ({problem})")
+        return img, cost, False
+
+    def _clip_problem(self, clip: bytes, still: bytes, movement: str) -> str:
+        if not getattr(self.llm, "look", None):
+            return ""
+        try:
+            frames = video.frames(clip)
+        except (video.VideoError, OSError):
+            return ""
+        return self._look([still] + frames, (
+            f"Picture 1 is a still; the others are frames, in order, of a short clip made from "
+            f"it. Wanted movement: {movement}\nWould a viewer find the clip wrong: the face, "
+            "hair, clothes or place change, an extra arm or hand, an object appears, vanishes "
+            "or floats, the body bends impossibly? A small or slow movement is fine. "
+            'Answer JSON: {"ok": true or false, "problem": "few words"}'))
 
     def _set_ref(self, series: dict, visual: str, set_pics: dict):
         """(reference picture of the scene's set, cost). Made once per set and series,

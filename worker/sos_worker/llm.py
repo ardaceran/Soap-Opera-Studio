@@ -180,6 +180,30 @@ class GeminiLLM:
             f"Gemini quota used up for every model ({tried}); "
             f"free daily limits reset at midnight Pacific time. Last error: {last_error}")
 
+    def look(self, images: list, question: str):
+        """Answer a question about JPEG pictures (JSON), or None when no model can answer
+        now. Lighter models first: the main one has few free requests a day."""
+        import base64
+        parts = [{"inlineData": {"mimeType": "image/jpeg",
+                                 "data": base64.b64encode(i).decode()}} for i in images]
+        body = {"contents": [{"role": "user", "parts": parts + [{"text": question}]}],
+                "generationConfig": {"responseMimeType": "application/json",
+                                     "temperature": 0}}
+        for model in self.models[1:] + self.models[:1]:
+            if self.resting.get(model, 0) > time.time():
+                continue
+            try:
+                res = http.request("POST", self.URL.format(model=model),
+                                   {"x-goog-api-key": self.api_key}, body, timeout=60)
+                out = parse_json(res["candidates"][0]["content"]["parts"][0]["text"])
+                return out if isinstance(out, dict) else None
+            except http.HttpError as e:
+                if e.status in (404, 429):
+                    self.resting[model] = time.time() + self.COOLDOWN
+            except Exception:  # noqa: BLE001 - a check must never stop an episode
+                pass
+        return None
+
     def _ask(self, model: str, system: str, prompt: str) -> dict:
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
