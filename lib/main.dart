@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'config.dart';
 import 'screens/home_shell.dart';
-import 'screens/login_screen.dart';
+import 'screens/intro_screen.dart';
 import 'theme.dart';
 
 Future<void> main() async {
@@ -21,7 +21,7 @@ class SoapOperaApp extends StatelessWidget {
       title: 'Soap Opera Studio',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
-      home: loggedIn ? const HomeShell() : const LoginScreen(),
+      home: loggedIn ? const HomeShell() : const IntroScreen(),
     );
   }
 }

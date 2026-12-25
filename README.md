@@ -51,7 +51,8 @@ Flutter app ──► Supabase (Auth, Postgres + RLS, Storage, Realtime)
 
 ```
 lib/                 Flutter app (screens, Supabase access in repository.dart)
-supabase/            SQL: schema.sql, 002_delete_account.sql, 003_seed_demo.sql
+supabase/            SQL: schema.sql, 002_delete_account.sql, 003_seed_demo.sql,
+                     013_membership.sql (free episodes and memberships)
 needed_files/        web/, pubspec.lock, test/ and config to copy into the project root
 docs/                DartPad single-file demo (mock data, no backend)
 worker/              Generation worker (Python, Docker): season plan and scripts

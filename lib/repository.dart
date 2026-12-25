@@ -25,6 +25,10 @@ class Repo {
       password: password,
       data: {'kvkk_consent': true},
     );
+    // Supabase hides that an email is taken: it answers with a user without identities.
+    if (res.session == null && (res.user?.identities?.isEmpty ?? false)) {
+      throw Exception('This email already has an account. Sign in instead.');
+    }
     return res.session != null;
   }
 
@@ -32,7 +36,37 @@ class Repo {
     await _db.auth.signInWithPassword(email: email, password: password);
   }
 
-  static Future<void> signOut() => _db.auth.signOut();
+  static Future<void> signOut() async {
+    await _db.auth.signOut();
+    access.value = null;
+  }
+
+  // ------------------------------------------------------------ membership
+
+  /// Latest answer of the database; screens listen to it. Null: not loaded yet.
+  static final ValueNotifier<Access?> access = ValueNotifier<Access?>(null);
+
+  static Future<Access> _access(String fn, [Map<String, dynamic>? params]) async {
+    try {
+      final r = await _db.rpc(fn, params: params);
+      return access.value = Access.fromJson(Map<String, dynamic>.from(r as Map));
+    } on PostgrestException catch (e) {
+      // The function does not exist: this database has no memberships.
+      if (e.code == 'PGRST202') return access.value = const Access.open();
+      rethrow;
+    }
+  }
+
+  static Future<Access> loadAccess() => _access('my_access');
+
+  /// Asks the database to open an episode; uses up a free one when needed.
+  static Future<Access> openEpisode(String episodeId) =>
+      _access('open_episode', {'p_episode_id': episodeId});
+
+  static Future<Access> startMembership(String planId) =>
+      _access('start_membership', {'p_plan': planId});
+
+  static Future<Access> cancelMembership() => _access('cancel_membership');
 
   /// One-tap guest session for live audience voting (Supabase anonymous sign-in).
   /// Needs "Allow anonymous sign-ins" in Supabase Auth settings. The KVKK consent
@@ -72,8 +106,9 @@ class Repo {
   static Future<void> deleteAccount() async {
     await _db.rpc('delete_my_account');
     try {
-      await _db.auth.signOut();
+      await signOut();
     } catch (_) {
+      access.value = null;
       // The user is already deleted; clearing the local session is enough.
     }
   }

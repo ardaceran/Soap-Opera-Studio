@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
+import '../data.dart';
 import '../repository.dart';
 import '../theme.dart';
 import 'home_shell.dart';
 
+/// Create an account or sign in. After the paywall, [plan] is the membership that
+/// starts as soon as the account is ready.
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.signup = false, this.plan, this.reason});
+  final bool signup;
+  final Plan? plan;
+  final String? reason; // why an account is needed, shown under the title
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -13,7 +19,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _pass = TextEditingController();
-  bool _signup = false;
+  late bool _signup = widget.signup;
   bool _consent = false;
   bool _hide = true;
   bool _busy = false;
@@ -30,8 +36,9 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _enter() {
-    Navigator.of(context).pushReplacement(
+    Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (_) => const HomeShell()),
+      (_) => false,
     );
   }
 
@@ -49,13 +56,15 @@ class _LoginScreenState extends State<LoginScreen> {
         if (!hasSession) {
           if (mounted) {
             setState(() => _signup = false);
-            _snack('Account created. Click the confirmation link in your email, then sign in.');
+            _snack('Account created. Click the link in your email, then sign in here.');
           }
           return;
         }
       } else {
         await Repo.signIn(email, pass);
       }
+      final plan = widget.plan;
+      if (plan != null) await _startPlan(plan);
       if (mounted) _enter();
     } catch (e) {
       if (mounted) _snack(errText(e));
@@ -64,61 +73,50 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  Widget _step(String n, String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          SizedBox(width: 30, child: Text(n, style: display(24, color: kBlush))),
-          Expanded(
-            child: Text(text,
-                style: const TextStyle(color: kIvory, fontSize: 15.5, height: 1.35)),
-          ),
-        ],
-      ),
-    );
+  /// The account is ready either way; without the membership it has the free episodes.
+  Future<void> _startPlan(Plan plan) async {
+    try {
+      final now = await Repo.loadAccess();
+      if (!now.member) await Repo.startMembership(plan.id);
+    } catch (_) {
+      if (mounted) {
+        _snack('Signed in, but the membership did not start. Try again from Profile.');
+      }
+    }
+  }
+
+  String get _subtitle {
+    final plan = widget.plan;
+    if (plan != null) {
+      return '${plan.name} membership, ${plan.price} ${plan.period}. '
+          'It starts when you ${_signup ? 'create your account' : 'sign in'}.';
+    }
+    return widget.reason ??
+        (_signup
+            ? 'Watch, vote and write your own series.'
+            : 'Sign in to pick up where you left off.');
   }
 
   @override
   Widget build(BuildContext context) {
     final canSubmit = !_busy && (!_signup || _consent);
     return Scaffold(
+      appBar: Navigator.of(context).canPop() ? AppBar() : null,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(28, 36, 28, 28),
+              padding: const EdgeInsets.fromLTRB(28, 28, 28, 28),
               children: [
-                Text('Soap\nOpera\nStudio', style: display(64)),
-                const SizedBox(height: 18),
-                const Text(
-                  'Short vertical drama series, written and filmed by AI. '
-                  'The audience decides what happens next.',
-                  style: TextStyle(color: kSage, fontSize: 16, height: 1.45),
+                Text(_signup ? 'Create\nyour account' : 'Welcome\nback',
+                    style: display(52)),
+                const SizedBox(height: 16),
+                Text(
+                  _subtitle,
+                  style: const TextStyle(color: kSage, fontSize: 16, height: 1.45),
                 ),
-                const SizedBox(height: 26),
-                _step('1', 'Pick a genre, a place and two to four characters.'),
-                _step('2', 'AI writes the season and films each episode, with a voice for every character.'),
-                _step('3', 'Every episode ends on a cliffhanger. Viewers vote on the next one.'),
-                const SizedBox(height: 26),
-                FilledButton(
-                  onPressed: _busy ? null : _enter,
-                  child: const Text('Watch as a guest'),
-                ),
-                const SizedBox(height: 28),
-                Row(children: [
-                  const Expanded(child: Divider()),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Text(_signup ? 'Create an account' : 'Or sign in to make your own',
-                        style: const TextStyle(color: kSage, fontSize: 13)),
-                  ),
-                  const Expanded(child: Divider()),
-                ]),
-                const SizedBox(height: 18),
+                const SizedBox(height: 32),
                 TextField(
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,
@@ -131,6 +129,9 @@ class _LoginScreenState extends State<LoginScreen> {
                 TextField(
                   controller: _pass,
                   obscureText: _hide,
+                  onSubmitted: (_) {
+                    if (canSubmit) _submit();
+                  },
                   decoration: InputDecoration(
                     labelText: 'Password (at least 6 characters)',
                     prefixIcon: const Icon(Icons.lock_outline),
@@ -152,8 +153,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       style: TextStyle(fontSize: 13, color: kSage),
                     ),
                   ),
-                const SizedBox(height: 14),
-                OutlinedButton(
+                const SizedBox(height: 18),
+                FilledButton(
                   onPressed: canSubmit ? _submit : null,
                   child: _busy
                       ? const SizedBox(
@@ -163,17 +164,27 @@ class _LoginScreenState extends State<LoginScreen> {
                         )
                       : Text(_signup ? 'Create account' : 'Sign in'),
                 ),
+                const SizedBox(height: 6),
                 TextButton(
                   onPressed: _busy ? null : () => setState(() => _signup = !_signup),
                   child: Text(_signup
                       ? 'I already have an account'
                       : 'New here? Create an account'),
                 ),
-                const SizedBox(height: 6),
-                const Text(
-                  'You can delete your account and data at any time from Profile.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: kSageDim, fontSize: 12),
+                if (_signup)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6),
+                    child: Text(
+                      'You can delete your account and data at any time from Profile.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: kSage, fontSize: 12.5),
+                    ),
+                  ),
+                const SizedBox(height: 22),
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: kSage),
+                  onPressed: _busy ? null : _enter,
+                  child: const Text('Look around as a guest'),
                 ),
               ],
             ),

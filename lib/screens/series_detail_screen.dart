@@ -6,6 +6,8 @@ import '../widgets.dart';
 import '../repository.dart';
 import 'add_episode_screen.dart';
 import 'episode_player_screen.dart';
+import 'login_screen.dart';
+import 'paywall_screen.dart';
 
 class SeriesDetailScreen extends StatefulWidget {
   const SeriesDetailScreen({super.key, required this.series});
@@ -21,6 +23,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
   int _finished = -1; // owner: done + failed jobs seen last time; a change means news
   int _activeSeen = -1; // viewer: active steps seen last time
   Timer? _timer;
+  bool _opening = false;
 
   bool get _isOwner => Repo.userId != null && Repo.userId == series.ownerId;
 
@@ -175,7 +178,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
     if (added == true) await _reload();
   }
 
-  void _openEpisode(BuildContext context, Episode e) {
+  Future<void> _openEpisode(BuildContext context, Episode e) async {
     final playable =
         e.status == EpisodeStatus.published || e.status == EpisodeStatus.voting;
     if (!playable) {
@@ -190,10 +193,81 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
       );
       return;
     }
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => EpisodePlayerScreen(series: series, episode: e),
-      ),
+    final id = e.id;
+    if (id == null || _opening) return;
+    _opening = true;
+    try {
+      var access = await Repo.openEpisode(id);
+      if (!context.mounted) return;
+      if (!access.account) {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => LoginScreen(
+              signup: true,
+              reason: 'Your first ${episodesText(access.freeTotal)} are free. '
+                  'Create an account to start watching.',
+            ),
+          ),
+        );
+        return;
+      }
+      if (!access.allowed) {
+        // The free episodes are used up: the paywall, then straight into the episode.
+        final joined = await showPaywall(context, series: series);
+        if (!joined || !context.mounted) return;
+        access = await Repo.openEpisode(id);
+        if (!access.allowed || !context.mounted) return;
+      }
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => EpisodePlayerScreen(series: series, episode: e),
+        ),
+      );
+      // That was the last free one: ask once, right after it.
+      if (context.mounted &&
+          access.firstTime &&
+          !access.member &&
+          access.freeLeft == 0) {
+        await showPaywall(context, series: series);
+      }
+    } catch (err) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errText(err))));
+      }
+    } finally {
+      _opening = false;
+    }
+  }
+
+  /// How many free episodes are left; nothing for members.
+  Widget _freeLine() {
+    return ValueListenableBuilder<Access?>(
+      valueListenable: Repo.access,
+      builder: (context, a, _) {
+        if (a == null || a.member) return const SizedBox.shrink();
+        final text = !a.account
+            ? 'Your first ${episodesText(a.freeTotal)} are free with an account.'
+            : a.freeLeft > 0
+                ? '${episodesText(a.freeLeft)} left to watch for free.'
+                : 'You have used your free episodes.';
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(text,
+                    style: const TextStyle(color: kChampagne, fontSize: 14)),
+              ),
+              if (a.account)
+                TextButton(
+                  onPressed: () => showPaywall(context, series: series),
+                  child: const Text('See plans'),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -311,6 +385,7 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                   const SizedBox(height: 24),
                   Text('Episodes', style: display(26)),
                   const SizedBox(height: 8),
+                  _freeLine(),
                 ],
               ),
             ),
@@ -381,10 +456,25 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                               ),
                             ),
                             if (open)
-                              const Padding(
-                                padding: EdgeInsets.only(left: 8, top: 6),
-                                child: Icon(Icons.play_circle_fill,
-                                    color: kBlush, size: 34),
+                              Padding(
+                                padding: const EdgeInsets.only(left: 8, top: 6),
+                                child: ValueListenableBuilder<Access?>(
+                                  valueListenable: Repo.access,
+                                  builder: (_, a, __) {
+                                    final locked = a != null &&
+                                        a.account &&
+                                        !a.canOpen(e.id);
+                                    return Icon(
+                                      locked
+                                          ? Icons.lock_outline
+                                          : Icons.play_circle_fill,
+                                      color: locked ? kChampagne : kBlush,
+                                      size: locked ? 28 : 34,
+                                      semanticLabel:
+                                          locked ? 'Members only' : 'Play',
+                                    );
+                                  },
+                                ),
                               ),
                           ],
                         ),
