@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../data.dart';
 import '../repository.dart';
 import '../theme.dart';
-import '../widgets.dart';
 import 'login_screen.dart';
 import 'paywall_screen.dart';
 
