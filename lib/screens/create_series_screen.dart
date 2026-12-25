@@ -256,6 +256,8 @@ class _CreateSeriesScreenState extends State<CreateSeriesScreen> {
                     DropdownButton<String>(
                       value: _charRoles[i],
                       underline: const SizedBox.shrink(),
+                      dropdownColor: kVelvetDeep,
+                      borderRadius: BorderRadius.circular(16),
                       items: [
                         for (final r in [..._roles, _own])
                           DropdownMenuItem<String>(value: r, child: Text(r)),
